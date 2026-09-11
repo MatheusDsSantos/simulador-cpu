@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planta da CPU — simulador de estudo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #eef1f5; --panel: #ffffff; --ink: #1b2430; --muted: #5b6675; --line: #d7dde6; --line-strong: #aab4c2;
+    --l1: #1d9e75; --l2: #378add; --l3: #7f77dd; --ram: #ef9f27; --ssd: #e24b4a; --idle: #b4b2a9;
+    --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 14px; line-height: 1.5; }
+  button, select, input { font: inherit; color: inherit; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+  h2 { font-size: 13px; font-weight: 600; margin: 0 0 8px; color: var(--muted); }
+  h3 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+  p { margin: 0 0 10px; }
+
+  .app { display: grid; grid-template-columns: 290px minmax(560px, 1fr) 360px; grid-template-rows: auto 1fr; min-height: 100vh; gap: 0; }
+  header { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header span { color: var(--muted); }
+  aside, main, .learn { padding: 16px; overflow: auto; }
+  aside { border-right: 1px solid var(--line); background: var(--panel); }
+  .learn { border-left: 1px solid var(--line); background: var(--panel); }
+  main { display: flex; flex-direction: column; gap: 12px; }
+
+  .group { margin-bottom: 18px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; }
+  .row label { flex: 1; }
+  .row select { max-width: 130px; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; }
+  .row input[type=range] { width: 120px; accent-color: var(--ink); }
+  .val { font-family: var(--mono); font-size: 12px; min-width: 62px; text-align: right; color: var(--muted); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .note { font-size: 12px; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 8px; }
+  .hardware-title { display: flex; justify-content: space-between; align-items: center; }
+  .linkish { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 12px; }
+
+  .transport { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .transport button { padding: 6px 12px; border: 1px solid var(--line-strong); background: #fff; border-radius: 6px; cursor: pointer; }
+  .transport button.primary { background: var(--ink); color: #fff; border-color: var(--ink); min-width: 88px; }
+  .transport button:focus-visible, .learn button:focus-visible, aside :focus-visible { outline: 2px solid var(--l2); outline-offset: 2px; }
+  .transport .spacer { flex: 1; }
+  .transport .clock { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+
+  .stage { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+  canvas { display: block; width: 100%; height: auto; cursor: default; }
+  canvas.hot { cursor: pointer; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); padding: 6px 8px 2px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .metric { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .metric .big { font-family: var(--mono); font-size: 22px; font-weight: 500; line-height: 1.1; }
+  .metric .lbl { font-size: 12px; color: var(--muted); }
+  .hits { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .bar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--line); margin: 6px 0; }
+  .bar span { display: block; height: 100%; transition: width .2s; }
+  .hitlist { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; font-family: var(--mono); color: var(--muted); }
+  .lat { font-size: 12px; color: var(--muted); margin-top: 6px; font-family: var(--mono); }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .tabs button { flex: 1; padding: 6px; border: 1px solid var(--line-strong); background: #fff; border-radius: 6px; cursor: pointer; }
+  .tabs button[aria-selected=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .lesson { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; }
+  .lesson:hover { border-color: var(--line-strong); }
+  .lesson .sub { font-size: 12px; color: var(--muted); }
+  .steps { margin-top: 8px; }
+  .steps .text { background: var(--bg); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+  .steps .nav { display: flex; gap: 6px; }
+  .steps .nav button { padding: 6px 10px; border: 1px solid var(--line-strong); background: #fff; border-radius: 6px; cursor: pointer; }
+  .dots { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+
+  .detail .live { background: var(--bg); border-radius: 8px; padding: 10px 12px; margin: 8px 0 12px; font-family: var(--mono); font-size: 12px; white-space: pre-line; }
+  .detail h4 { font-size: 12px; color: var(--muted); margin: 12px 0 4px; font-weight: 600; }
+  .detail ul { margin: 0; padding-left: 18px; }
+  .detail li { margin-bottom: 6px; }
+  .empty { color: var(--muted); }
+
+  @media (max-width: 1100px) {
+    .app { grid-template-columns: 1fr; }
+    aside, .learn { border: 0; border-bottom: 1px solid var(--line); }
+    .metrics { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Planta da CPU</h1>
+    <span>Veja os dados viajarem do SSD até o núcleo. Mude o hardware, mude a carga, clique em qualquer peça para entender o que ela faz.</span>
+  </header>
+
+  <aside aria-label="Configuração">
+    <div class="group">
+      <h2>Carga de trabalho</h2>
+      <select id="workload" style="width:100%; padding:6px; border:1px solid var(--line-strong); border-radius:6px; background:#fff"></select>
+      <div class="hint" id="workload-desc"></div>
+      <button class="linkish" style="margin-top:6px" data-detail="carga">O que é uma carga de trabalho?</button>
+    </div>
+    <div class="group">
+      <div class="hardware-title"><h2>Hardware</h2><span class="hint">mudar reinicia a simulação</span></div>
+      <div class="row"><label for="cores">Núcleos</label><input type="range" id="cores" min="1" max="4" step="1"><span class="val" id="cores-v"></span></div>
+      <div class="row"><label for="smt">Threads por núcleo (SMT)</label><input type="checkbox" id="smt"><span class="val" id="smt-v"></span></div>
+      <div class="row"><label for="clockGHz">Clock</label><input type="range" id="clockGHz" min="1" max="5" step="0.5"><span class="val" id="clockGHz-v"></span></div>
+      <div class="row"><label for="l1Lines">Cache L1</label><select id="l1Lines"></select><span class="val" id="l1Lines-v"></span></div>
+      <div class="row"><label for="l2Lines">Cache L2</label><select id="l2Lines"></select><span class="val" id="l2Lines-v"></span></div>
+      <div class="row"><label for="l3Lines">Cache L3</label><select id="l3Lines"></select><span class="val" id="l3Lines-v"></span></div>
+      <div class="row"><label for="ramLines">RAM</label><select id="ramLines"></select><span class="val" id="ramLines-v"></span></div>
+      <div class="row"><label for="ramNs">Latência da RAM</label><input type="range" id="ramNs" min="40" max="200" step="10"><span class="val" id="ramNs-v"></span></div>
+      <div class="row"><label for="prefetch">Prefetcher</label><input type="checkbox" id="prefetch"><span class="val" id="prefetch-v"></span></div>
+      <div class="hint">1 linha = 64 bytes. As capacidades estão em escala reduzida (a L1 real tem ~512 linhas) para a animação caber na tela.</div>
+    </div>
+    <div class="note">Atalhos: espaço pausa/continua, ponto avança 1 ciclo. Clique nos blocos da planta para ler sobre cada peça.</div>
+  </aside>
+
+  <main>
+    <div class="transport">
+      <button class="primary" id="play">Pausar</button>
+      <button id="step1">1 ciclo</button>
+      <button id="step100">100 ciclos</button>
+      <button id="reset">Reiniciar</button>
+      <label class="clock" for="speed">velocidade</label>
+      <input type="range" id="speed" min="0" max="100" value="40" style="width:120px; accent-color: var(--ink)">
+      <span class="clock" id="speed-v"></span>
+      <span class="spacer"></span>
+      <span class="clock" id="cycle"></span>
+    </div>
+
+    <div class="stage">
+      <canvas id="floor" aria-label="Planta do processador com dados em movimento" role="img"></canvas>
+      <div class="legend">
+        <span><i style="background:var(--l1)"></i>veio da L1</span>
+        <span><i style="background:var(--l2)"></i>L2</span>
+        <span><i style="background:var(--l3)"></i>L3</span>
+        <span><i style="background:var(--ram)"></i>RAM</span>
+        <span><i style="background:var(--ssd)"></i>SSD</span>
+        <span style="margin-left:auto">faixa do núcleo: verde executando · laranja esperando memória · cinza ociosa</span>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric"><div class="big" id="m-ipus">–</div><div class="lbl">instruções por µs (janela recente)</div></div>
+      <div class="metric"><div class="big" id="m-util">–</div><div class="lbl">tempo executando</div></div>
+      <div class="metric"><div class="big" id="m-wait">–</div><div class="lbl">tempo esperando memória</div></div>
+      <div class="metric"><div class="big" id="m-idle">–</div><div class="lbl">tempo ocioso (sem tarefa)</div></div>
+    </div>
+    <div class="hits">
+      <div class="lbl" style="font-size:12px;color:var(--muted)">De onde vieram os dados pedidos pelos núcleos</div>
+      <div class="bar" id="hitbar"></div>
+      <div class="hitlist" id="hitlist"></div>
+      <div class="lat" id="lat"></div>
+    </div>
+  </main>
+
+  <section class="learn" aria-label="Aprender">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-lessons" aria-selected="true">Lições</button>
+      <button role="tab" id="tab-detail" aria-selected="false">Peça selecionada</button>
+    </div>
+    <div id="lessons"></div>
+    <div id="detail" class="detail" hidden><p class="empty">Clique em um bloco da planta (SSD, RAM, L3, L2, L1, núcleo ou thread) para ver o que ele faz, o que está acontecendo nele agora e o que experimentar.</p></div>
+  </section>
+</div>
+
+<script src="engine.js"></script>
+<script src="content.js"></script>
+<script>
+(function () {
+  const { Simulator, WORKLOADS, LEVELS } = window.CpuSim;
+  const sim = new Simulator({});
+  const SANS = "'IBM Plex Sans', system-ui, sans-serif";
+  const COLORS = { L1: '#1d9e75', L2: '#378add', L3: '#7f77dd', RAM: '#ef9f27', SSD: '#e24b4a' };
+  const $ = id => document.getElementById(id);
+
+  // ---------- controles ----------
+  const SIZES = { l1Lines: [4, 8, 16, 32, 64], l2Lines: [16, 32, 64, 128, 256, 512], l3Lines: [64, 128, 256, 512, 1024, 2048], ramLines: [1024, 2048, 4096, 8192, 16384, 32768] };
+  const fmtBytes = lines => { const b = lines * 64; return b >= 1048576 ? (b / 1048576).toFixed(b % 1048576 ? 1 : 0) + ' MB' : b >= 1024 ? (b / 1024) + ' KB' : b + ' B'; };
+  for (const k of Object.keys(WORKLOADS)) { const o = document.createElement('option'); o.value = k; o.textContent = WORKLOADS[k].nome; $('workload').appendChild(o); }
+  for (const [k, list] of Object.entries(SIZES)) for (const n of list) { const o = document.createElement('option'); o.value = n; o.textContent = n + ' linhas'; $(k).appendChild(o); }
+
+  function syncControls() {
+    const c = sim.config;
+    $('workload').value = c.workload; $('workload-desc').textContent = WORKLOADS[c.workload].desc;
+    $('cores').value = c.cores; $('cores-v').textContent = c.cores;
+    $('smt').checked = c.smt; $('smt-v').textContent = c.smt ? '2 threads' : '1 thread';
+    $('clockGHz').value = c.clockGHz; $('clockGHz-v').textContent = c.clockGHz.toFixed(1) + ' GHz';
+    for (const k of Object.keys(SIZES)) { $(k).value = c[k]; $(k + '-v').textContent = fmtBytes(c[k]); }
+    $('ramNs').value = c.ramNs; $('ramNs-v').textContent = c.ramNs + ' ns';
+    $('prefetch').checked = c.prefetch; $('prefetch-v').textContent = c.prefetch ? 'ligado' : 'desligado';
+  }
+  function apply(patch) { sim.configure(patch); syncControls(); layout(); if (selected) renderDetail(selected); }
+  $('workload').addEventListener('change', e => apply({ workload: e.target.value }));
+  $('cores').addEventListener('input', e => apply({ cores: +e.target.value }));
+  $('smt').addEventListener('change', e => apply({ smt: e.target.checked }));
+  $('clockGHz').addEventListener('change', e => apply({ clockGHz: +e.target.value }));
+  $('clockGHz').addEventListener('input', e => { $('clockGHz-v').textContent = (+e.target.value).toFixed(1) + ' GHz'; });
+  for (const k of Object.keys(SIZES)) $(k).addEventListener('change', e => apply({ [k]: +e.target.value }));
+  $('ramNs').addEventListener('change', e => apply({ ramNs: +e.target.value }));
+  $('ramNs').addEventListener('input', e => { $('ramNs-v').textContent = e.target.value + ' ns'; });
+  $('prefetch').addEventListener('change', e => apply({ prefetch: e.target.checked }));
+  document.querySelectorAll('[data-detail]').forEach(b => b.addEventListener('click', () => select(b.dataset.detail)));
+
+  // ---------- transporte ----------
+  let playing = true;
+  const speedFor = v => Math.round(Math.pow(10, v / 100 * 3)); // 1 .. 1000 ciclos por quadro
+  function updateSpeedLabel() { $('speed-v').textContent = speedFor(+$('speed').value) + ' ciclos/quadro'; }
+  $('speed').addEventListener('input', updateSpeedLabel); updateSpeedLabel();
+  function setPlaying(p) { playing = p; $('play').textContent = p ? 'Pausar' : 'Continuar'; }
+  $('play').addEventListener('click', () => setPlaying(!playing));
+  $('step1').addEventListener('click', () => { setPlaying(false); sim.step(); });
+  $('step100').addEventListener('click', () => { setPlaying(false); sim.run(100); });
+  $('reset').addEventListener('click', () => apply({}));
+  document.addEventListener('keydown', e => {
+    if (e.target.matches('input, select, textarea, button')) return;
+    if (e.key === ' ') { e.preventDefault(); setPlaying(!playing); }
+    if (e.key === '.') { setPlaying(false); sim.step(); }
+  });
+
+  // ---------- planta (canvas) ----------
+  const canvas = $('floor'), ctx = canvas.getContext('2d');
+  const BASE_W = 900;
+  const COL = { ssd: { x: 20, w: 76 }, ram: { x: 120, w: 104 }, l3: { x: 250, w: 84 }, l2: { x: 362, w: 64 }, l1: { x: 448, w: 46 }, core: { x: 520, w: 360 } };
+  const ROW_H = 100, ROW_GAP = 14, TOP = 46;
+  let geo = null, scale = 1, hot = null;
+
+  function layout() {
+    const n = sim.config.cores;
+    const h = TOP + n * ROW_H + (n - 1) * ROW_GAP + 18;
+    const stackH = n * ROW_H + (n - 1) * ROW_GAP;
+    const rows = [];
+    for (let i = 0; i < n; i++) {
+      const y = TOP + i * (ROW_H + ROW_GAP);
+      const threads = sim.cores[i].threads.length;
+      const lanes = [];
+      const laneH = (ROW_H - 38) / threads - 4;
+      for (let t = 0; t < threads; t++) lanes.push({ x: COL.core.x + 12, y: y + 30 + t * (laneH + 4), w: COL.core.w - 24, h: laneH });
+      rows.push({ y, mid: y + ROW_H / 2, l2: { x: COL.l2.x, y: y + 8, w: COL.l2.w, h: ROW_H - 16 }, l1: { x: COL.l1.x, y: y + 8, w: COL.l1.w, h: ROW_H - 16 }, core: { x: COL.core.x, y, w: COL.core.w, h: ROW_H }, lanes });
+    }
+    geo = { h, rows, busX: COL.l3.x + COL.l3.w + 14, midAll: TOP + stackH / 2,
+      ssd: { x: COL.ssd.x, y: TOP, w: COL.ssd.w, h: stackH }, ram: { x: COL.ram.x, y: TOP, w: COL.ram.w, h: stackH }, l3: { x: COL.l3.x, y: TOP, w: COL.l3.w, h: stackH } };
+    resize();
+  }
+  function resize() {
+    const cssW = canvas.parentElement.clientWidth - 16; scale = cssW / BASE_W;
+    const cssH = geo.h * scale, dpr = window.devicePixelRatio || 1;
+    canvas.style.height = cssH + 'px'; canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+  }
+  new ResizeObserver(() => geo && resize()).observe(canvas.parentElement);
+
+  function pathFor(p) { // pontos que a partícula percorre do nível de origem até a faixa da thread
+    const g = geo, r = g.rows[p.core], lane = r.lanes[p.thread] || r.lanes[0];
+    const dest = { x: lane.x, y: lane.y + lane.h / 2 };
+    const segs = {
+      SSD: [{ x: g.ssd.x + g.ssd.w, y: g.midAll }, { x: g.ram.x, y: g.midAll }],
+      RAM: [{ x: g.ram.x + g.ram.w, y: g.midAll }, { x: g.l3.x, y: g.midAll }],
+      L3: [{ x: g.l3.x + g.l3.w, y: g.midAll }, { x: g.busX, y: g.midAll }, { x: g.busX, y: r.mid }, { x: r.l2.x, y: r.mid }],
+      L2: [{ x: r.l2.x + r.l2.w, y: r.mid }, { x: r.l1.x, y: r.mid }],
+      L1: [{ x: r.l1.x + r.l1.w, y: r.mid }, dest]
+    };
+    const order = ['SSD', 'RAM', 'L3', 'L2', 'L1'];
+    let pts = [];
+    for (let i = order.indexOf(p.level); i < order.length; i++) pts = pts.concat(segs[order[i]]);
+    return pts;
+  }
+  function pointAt(pts, f) {
+    let total = 0; const lens = [];
+    for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); lens.push(l); total += l; }
+    let d = f * total;
+    for (let i = 0; i < lens.length; i++) {
+      if (d <= lens[i] || i === lens.length - 1) { const t = lens[i] ? Math.min(1, d / lens[i]) : 1; return { x: pts[i].x + (pts[i + 1].x - pts[i].x) * t, y: pts[i].y + (pts[i + 1].y - pts[i].y) * t }; }
+      d -= lens[i];
+    }
+    return pts[pts.length - 1];
+  }
+
+  function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+  function block(b, title, sub, color, active) {
+    rrect(b.x, b.y, b.w, b.h, 8);
+    ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.lineWidth = active ? 2 : 1; ctx.strokeStyle = active ? color : (hot === b.key ? '#5b6675' : '#c9d1dc'); ctx.stroke();
+    ctx.fillStyle = '#1b2430'; ctx.font = '600 13px ' + SANS; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(title, b.x + 10, b.y + 18);
+    if (sub) { ctx.fillStyle = '#5b6675'; ctx.font = '11px ' + SANS; ctx.fillText(sub, b.x + 10, b.y + 32); }
+  }
+  function cells(lru, b, color, maxCells) { // grade de ocupação com envelhecimento LRU
+    const lines = lru.size, shown = Math.min(lines, maxCells), per = lines / shown;
+    const cols = Math.max(1, Math.ceil(Math.sqrt(shown * (b.w - 20) / (b.h - 46)))), rows = Math.ceil(shown / cols);
+    const cw = Math.min((b.w - 20) / cols, (b.h - 46) / rows);
+    const keys = lru.keys(); // do mais antigo ao mais recente
+    const filled = Math.round(lru.count / per);
+    for (let i = 0; i < shown; i++) {
+      const x = b.x + 10 + (i % cols) * cw, y = b.y + 40 + Math.floor(i / cols) * cw;
+      ctx.fillStyle = i < filled ? color : '#eef1f5';
+      ctx.globalAlpha = i < filled ? 0.3 + 0.7 * (i / Math.max(1, filled)) : 1;
+      rrect(x + 1, y + 1, cw - 2, cw - 2, 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    return keys;
+  }
+  function fillbar(lru, b, color) {
+    const bx = b.x + 10, by = b.y + 44, bw = b.w - 20, bh = b.h - 66;
+    rrect(bx, by, bw, bh, 4); ctx.fillStyle = '#eef1f5'; ctx.fill();
+    const f = Math.min(1, lru.count / lru.size);
+    if (f > 0) { rrect(bx, by + bh * (1 - f), bw, bh * f, 4); ctx.fillStyle = color; ctx.globalAlpha = 0.55; ctx.fill(); ctx.globalAlpha = 1; }
+    ctx.fillStyle = '#5b6675'; ctx.font = '11px ' + SANS;
+    ctx.fillText(Math.round(f * 100) + '% cheia', bx, b.y + b.h - 8);
+  }
+
+  function draw() {
+    const g = geo, c = sim.config, cyc = sim.cycle;
+    ctx.clearRect(0, 0, BASE_W, g.h);
+    // fios
+    ctx.strokeStyle = '#c9d1dc'; ctx.lineWidth = 1; ctx.beginPath();
+    ctx.moveTo(g.ssd.x + g.ssd.w, g.midAll); ctx.lineTo(g.ram.x, g.midAll);
+    ctx.moveTo(g.ram.x + g.ram.w, g.midAll); ctx.lineTo(g.l3.x, g.midAll);
+    ctx.moveTo(g.l3.x + g.l3.w, g.midAll); ctx.lineTo(g.busX, g.midAll);
+    ctx.moveTo(g.busX, g.rows[0].mid); ctx.lineTo(g.busX, g.rows[g.rows.length - 1].mid);
+    for (const r of g.rows) {
+      ctx.moveTo(g.busX, r.mid); ctx.lineTo(r.l2.x, r.mid);
+      ctx.moveTo(r.l2.x + r.l2.w, r.mid); ctx.lineTo(r.l1.x, r.mid);
+      ctx.moveTo(r.l1.x + r.l1.w, r.mid); ctx.lineTo(r.core.x, r.mid);
+    }
+    ctx.stroke();
+    // rótulos de distância
+    ctx.fillStyle = '#5b6675'; ctx.font = '11px ' + SANS;
+    ctx.fillText('fora do chip', g.ssd.x, TOP - 24); ctx.fillText('dentro do chip', g.l3.x, TOP - 24);
+    ctx.fillText('mais longe do núcleo', g.ssd.x, TOP - 10); ctx.fillText('mais perto', COL.l1.x, TOP - 10);
+    // atividade recente por nível (para destacar o bloco de origem)
+    const recent = { L1: 0, L2: 0, L3: 0, RAM: 0, SSD: 0 };
+    for (const p of sim.particles) if (cyc - p.start < 40) recent[p.level]++;
+
+    block(Object.assign(g.ssd, { key: 'ssd' }), 'SSD', c.ssdNs + ' ns', COLORS.SSD, recent.SSD);
+    ctx.fillStyle = '#5b6675'; ctx.font = '11px ' + SANS;
+    ctx.fillText('tudo cabe', g.ssd.x + 10, g.ssd.y + 52); ctx.fillText('aqui', g.ssd.x + 10, g.ssd.y + 66);
+    block(Object.assign(g.ram, { key: 'ram' }), 'RAM', fmtBytes(c.ramLines) + ' · ' + c.ramNs + ' ns', COLORS.RAM, recent.RAM); fillbar(sim.ram, g.ram, COLORS.RAM);
+    block(Object.assign(g.l3, { key: 'l3' }), 'L3', fmtBytes(c.l3Lines) + ' · ' + sim.latencyFor('L3') + ' cic', COLORS.L3, recent.L3); fillbar(sim.l3, g.l3, COLORS.L3);
+
+    for (let i = 0; i < g.rows.length; i++) {
+      const r = g.rows[i], core = sim.cores[i];
+      block(Object.assign(r.l2, { key: 'l2:' + i }), 'L2', fmtBytes(c.l2Lines), COLORS.L2, recent.L2); cells(core.l2, r.l2, COLORS.L2, 64);
+      block(Object.assign(r.l1, { key: 'l1:' + i }), 'L1', '', COLORS.L1, recent.L1); cells(core.l1, r.l1, COLORS.L1, 32);
+      block(Object.assign(r.core, { key: 'core:' + i }), 'Núcleo ' + i, c.clockGHz.toFixed(1) + ' GHz · ' + (core.threads.length === 2 ? 'SMT ligado (2 threads)' : '1 thread'), '#1b2430', false);
+      for (let t = 0; t < r.lanes.length; t++) {
+        const lane = r.lanes[t], th = core.threads[t];
+        let fill = '#eceff3', stroke = '#c9d1dc', label = 'sem tarefa (ociosa)';
+        if (th.state === 'compute') { fill = '#dff3ec'; stroke = COLORS.L1; label = 'executando · ' + th.remaining + ' ciclo' + (th.remaining === 1 ? '' : 's') + ' restante' + (th.remaining === 1 ? '' : 's'); }
+        else if (th.state === 'wait') { fill = '#fdf1dc'; stroke = COLORS[th.lastLevel] || COLORS.RAM; label = 'esperando dado da ' + th.lastLevel + ' · chega em ' + Math.max(0, th.doneAt - cyc) + ' ciclos'; }
+        rrect(lane.x, lane.y, lane.w, lane.h, 5); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = '#1b2430'; ctx.font = '12px ' + SANS; ctx.textBaseline = 'middle';
+        ctx.fillText('Thread ' + t + '  ' + label, lane.x + 8, lane.y + lane.h / 2);
+        ctx.textBaseline = 'alphabetic';
+        lane.key = 'thread:' + i + ':' + t;
+      }
+    }
+    // partículas
+    for (const p of sim.particles) {
+      const f = (cyc - p.start) / p.lat;
+      if (f < 0 || f > 1.05) continue;
+      const pos = pointAt(pathFor(p), Math.min(1, f));
+      ctx.beginPath(); ctx.arc(pos.x, pos.y, 5, 0, Math.PI * 2);
+      ctx.fillStyle = COLORS[p.level]; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+  }
+
+  // ---------- clique / hover ----------
+  function hitTest(ev) {
+    const rect = canvas.getBoundingClientRect(), x = (ev.clientX - rect.left) / scale, y = (ev.clientY - rect.top) / scale;
+    const inside = b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+    for (const r of geo.rows) { for (const lane of r.lanes) if (inside(lane)) return lane.key; if (inside(r.core)) return r.core.key; if (inside(r.l2)) return r.l2.key; if (inside(r.l1)) return r.l1.key; }
+    if (inside(geo.ssd)) return 'ssd'; if (inside(geo.ram)) return 'ram'; if (inside(geo.l3)) return 'l3';
+    return null;
+  }
+  canvas.addEventListener('mousemove', ev => { hot = hitTest(ev); canvas.classList.toggle('hot', !!hot); });
+  canvas.addEventListener('mouseleave', () => { hot = null; canvas.classList.remove('hot'); });
+  canvas.addEventListener('click', ev => { const k = hitTest(ev); if (k) select(k); });
+
+  // ---------- painel de detalhes ----------
+  let selected = null;
+  function showTab(which) {
+    $('tab-lessons').setAttribute('aria-selected', which === 'lessons'); $('tab-detail').setAttribute('aria-selected', which === 'detail');
+    $('lessons').hidden = which !== 'lessons'; $('detail').hidden = which !== 'detail';
+  }
+  $('tab-lessons').addEventListener('click', () => showTab('lessons'));
+  $('tab-detail').addEventListener('click', () => showTab('detail'));
+  function select(key) { selected = key; renderDetail(key); showTab('detail'); }
+
+  function liveText(key) {
+    const c = sim.config, m = sim.metrics(), pct = v => Math.round(v * 100) + '%';
+    const [kind, ci, ti] = key.split(':'); const core = sim.cores[+ci];
+    const cyclesOf = l => sim.latencyFor(l) + ' ciclos a ' + c.clockGHz.toFixed(1) + ' GHz';
+    switch (kind) {
+      case 'ssd': return `latência: ${c.ssdNs} ns = ${cyclesOf('SSD')}\nacessos recentes que chegaram até aqui: ${pct(m.hitRate.SSD)}\ncada leitura traz uma página de ${c.pageLines} linhas para a RAM`;
+      case 'ram': return `capacidade: ${c.ramLines} linhas (${fmtBytes(c.ramLines)}) · ${pct(sim.ram.count / c.ramLines)} ocupada\nlatência: ${c.ramNs} ns = ${cyclesOf('RAM')}\nacessos recentes atendidos aqui: ${pct(m.hitRate.RAM)}`;
+      case 'l3': return `capacidade: ${c.l3Lines} linhas (${fmtBytes(c.l3Lines)}) · ${pct(sim.l3.count / c.l3Lines)} ocupada\nlatência: ${cyclesOf('L3')}\ncompartilhada por ${c.cores} núcleo${c.cores > 1 ? 's' : ''}\nacessos recentes atendidos aqui: ${pct(m.hitRate.L3)}`;
+      case 'l2': return `núcleo ${ci} · capacidade: ${c.l2Lines} linhas (${fmtBytes(c.l2Lines)}) · ${pct(core.l2.count / c.l2Lines)} ocupada\nlatência: ${cyclesOf('L2')}\nacessos recentes atendidos aqui (todos os núcleos): ${pct(m.hitRate.L2)}`;
+      case 'l1': return `núcleo ${ci} · capacidade: ${c.l1Lines} linhas (${fmtBytes(c.l1Lines)}) · ${pct(core.l1.count / c.l1Lines)} ocupada\nlatência: ${cyclesOf('L1')}\nacessos recentes atendidos aqui (todos os núcleos): ${pct(m.hitRate.L1)}`;
+      case 'core': return `núcleo ${ci} · ${c.clockGHz.toFixed(1)} GHz · ${core.threads.length} thread${core.threads.length > 1 ? 's' : ''} de hardware\nciclos executando: ${core.busy} · esperando memória: ${core.wait} · ocioso: ${core.idle}\ninstruções concluídas: ${core.threads.reduce((a, t) => a + t.instr, 0)}`;
+      case 'thread': { const th = core.threads[+ti]; return `núcleo ${ci}, thread ${ti} · estado: ${th.state === 'compute' ? 'executando' : th.state === 'wait' ? 'esperando a ' + th.lastLevel : 'ociosa (sem tarefa de software)'}\ninstruções concluídas: ${th.instr}${th.lastAddr != null ? '\núltimo endereço pedido: ' + th.lastAddr + ' (veio da ' + th.lastLevel + ')' : ''}`; }
+      case 'clock': return `${c.clockGHz.toFixed(1)} GHz = ${(c.clockGHz * 1e9).toLocaleString('pt-BR')} ciclos por segundo\nRAM em ciclos agora: ${sim.latencyFor('RAM')} (${c.ramNs} ns não mudam com o clock)`;
+      case 'prefetch': return `prefetcher: ${c.prefetch ? 'ligado, traz as próximas ' + c.prefetchDepth + ' linhas' : 'desligado'}\nhit rate da L1 recente: ${pct(m.hitRate.L1)}`;
+      case 'carga': return `carga atual: ${WORKLOADS[c.workload].nome}\n${WORKLOADS[c.workload].desc}`;
+      default: return '';
+    }
+  }
+  function renderDetail(key) {
+    const kind = key.split(':')[0], t = window.CONTENT[kind];
+    if (!t) return;
+    const li = t.experimente.map(s => `<li>${s}</li>`).join('');
+    $('detail').innerHTML = `<h3>${t.titulo}</h3><p>${t.oQueE}</p>
+      <h4>Na simulação agora</h4><div class="live" id="live"></div>
+      <h4>Analogia</h4><p>${t.analogia}</p>
+      <h4>Números reais</h4><p>${t.numerosReais}</p>
+      <h4>Experimente</h4><ul>${li}</ul>
+      <h4>Erro comum</h4><p>${t.erroComum}</p>`;
+    $('live').textContent = liveText(key);
+  }
+
+  // ---------- lições ----------
+  let lesson = null, stepIdx = 0;
+  function renderLessons() {
+    const box = $('lessons');
+    if (!lesson) {
+      box.innerHTML = '<p class="hint" style="margin-bottom:10px">Cada lição configura o simulador e diz o que observar. Você pode sair e mexer livremente a qualquer momento.</p>' +
+        window.LESSONS.map((l, i) => `<div class="lesson" role="button" tabindex="0" data-i="${i}"><div>${l.titulo}</div><div class="sub">${l.resumo}</div></div>`).join('');
+      box.querySelectorAll('.lesson').forEach(el => { const go = () => startLesson(+el.dataset.i); el.addEventListener('click', go); el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); });
+      return;
+    }
+    const s = lesson.passos[stepIdx];
+    box.innerHTML = `<h3>${lesson.titulo}</h3><div class="steps"><div class="dots">passo ${stepIdx + 1} de ${lesson.passos.length}</div>
+      <div class="text">${s.texto}</div>
+      <div class="nav"><button id="l-prev" ${stepIdx === 0 ? 'disabled' : ''}>Anterior</button><button id="l-next" ${stepIdx === lesson.passos.length - 1 ? 'disabled' : ''}>Próximo passo</button><button id="l-exit">Sair da lição</button></div></div>`;
+    $('l-prev').addEventListener('click', () => gotoStep(stepIdx - 1));
+    $('l-next').addEventListener('click', () => gotoStep(stepIdx + 1));
+    $('l-exit').addEventListener('click', () => { lesson = null; renderLessons(); });
+  }
+  function startLesson(i) { lesson = window.LESSONS[i]; gotoStep(0, true); }
+  function gotoStep(i, fresh) {
+    stepIdx = i;
+    // aplica a configuração acumulada até este passo (os passos são "patches")
+    const cfg = {}; for (let k = 0; k <= i; k++) Object.assign(cfg, lesson.passos[k].config);
+    apply(cfg); if (lesson.passos[i].speed != null) { $('speed').value = lesson.passos[i].speed; updateSpeedLabel(); }
+    setPlaying(true); renderLessons(); showTab('lessons');
+  }
+
+  // ---------- métricas ----------
+  function renderMetrics() {
+    const m = sim.metrics(), pct = v => Math.round(v * 100) + '%';
+    $('m-ipus').textContent = m.instrPerUs >= 100 ? Math.round(m.instrPerUs) : m.instrPerUs.toFixed(1);
+    $('m-util').textContent = pct(m.utilization); $('m-wait').textContent = pct(m.waitFraction); $('m-idle').textContent = pct(m.idleFraction);
+    $('hitbar').innerHTML = LEVELS.map(l => `<span style="width:${m.hitRate[l] * 100}%;background:${COLORS[l]}" title="${l}"></span>`).join('');
+    $('hitlist').innerHTML = LEVELS.map(l => `<span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${COLORS[l]};margin-right:4px"></i>${l} ${pct(m.hitRate[l])}</span>`).join('');
+    const c = sim.config;
+    $('lat').textContent = `latência total até o núcleo: L1 ${m.latencies.L1} · L2 ${m.latencies.L2} · L3 ${m.latencies.L3} · RAM ${m.latencies.RAM} (${c.ramNs} ns) · SSD ${m.latencies.SSD} (${c.ssdNs} ns) ciclos a ${c.clockGHz.toFixed(1)} GHz`;
+    $('cycle').textContent = `ciclo ${sim.cycle.toLocaleString('pt-BR')} · ${m.timeUs.toFixed(1)} µs simulados`;
+    if (selected && !$('detail').hidden) $('live').textContent = liveText(selected);
+  }
+
+  // ---------- laço principal ----------
+  let lastMetrics = 0;
+  function frame(ts) {
+    if (playing) sim.run(speedFor(+$('speed').value));
+    draw();
+    if (ts - lastMetrics > 120) { renderMetrics(); lastMetrics = ts; }
+    requestAnimationFrame(frame);
+  }
+  syncControls(); layout(); renderLessons(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

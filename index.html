@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planta da CPU — simulador de estudo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='4' fill='%231b2430'/%3E%3Crect x='11' y='11' width='10' height='10' rx='2' fill='%231d9e75'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Planta da CPU</h1>
+    <span>Veja os dados viajarem do SSD até o núcleo. Mude o hardware, mude a carga, clique em qualquer peça para entender o que ela faz.</span>
+  </header>
+
+  <aside aria-label="Configuração">
+    <div class="group">
+      <h2>Nível de detalhe</h2>
+      <select id="level" aria-label="Nível de detalhe">
+        <option value="1">1 · núcleo + RAM</option>
+        <option value="2">2 · + caches L1, L2 e L3</option>
+        <option value="3">3 · + vários núcleos e SMT</option>
+        <option value="4">4 · + pipeline, registradores e L1i</option>
+        <option value="5">5 · + escalonador do SO</option>
+      </select>
+      <div class="hint">Comece pelo 1 se nunca viu uma hierarquia de memória. Cada nível acrescenta peças à planta.</div>
+    </div>
+    <div class="group">
+      <h2>Carga de trabalho</h2>
+      <select id="workload" aria-label="Carga de trabalho"></select>
+      <div class="hint" id="workload-desc"></div>
+      <button class="linkish" style="margin-top:6px" data-detail="carga">O que é uma carga de trabalho?</button>
+    </div>
+    <div class="group">
+      <div class="hardware-title"><h2>Hardware</h2><span class="hint">mudar reinicia a simulação</span></div>
+      <div class="row" data-level="3"><label for="cores">Núcleos</label><input type="range" id="cores" min="1" max="4" step="1"><span class="val" id="cores-v"></span></div>
+      <div class="row" data-level="3"><label for="smt">SMT</label><button class="what" data-detail="thread" aria-label="O que é SMT?">?</button><span class="ctl"><input type="checkbox" id="smt"></span><span class="val" id="smt-v"></span></div>
+      <div class="row"><label for="clockGHz">Clock</label><button class="what" data-detail="clock" aria-label="O que é o clock?">?</button><input type="range" id="clockGHz" min="1" max="5" step="0.5"><span class="val" id="clockGHz-v"></span></div>
+      <div class="row" data-level="2"><label for="l1Lines">L1<span data-level="4"> dados</span></label><select id="l1Lines"></select><span class="val" id="l1Lines-v"></span></div>
+      <div class="row" data-level="4"><label for="l1iLines">L1 instruções</label><button class="what" data-detail="l1i" aria-label="O que é a L1i?">?</button><select id="l1iLines"></select><span class="val" id="l1iLines-v"></span></div>
+      <div class="row" data-level="2"><label for="l2Lines">L2</label><select id="l2Lines"></select><span class="val" id="l2Lines-v"></span></div>
+      <div class="row" data-level="2"><label for="l3Lines">L3</label><select id="l3Lines"></select><span class="val" id="l3Lines-v"></span></div>
+      <div class="row"><label for="ramLines">RAM</label><select id="ramLines"></select><span class="val" id="ramLines-v"></span></div>
+      <div class="row"><label for="ramNs">Latência RAM</label><input type="range" id="ramNs" min="40" max="200" step="10"><span class="val" id="ramNs-v"></span></div>
+      <div class="row" data-level="2"><label for="prefetch">Prefetcher</label><button class="what" data-detail="prefetch" aria-label="O que é o prefetcher?">?</button><span class="ctl"><input type="checkbox" id="prefetch"></span><span class="val" id="prefetch-v"></span></div>
+      <div class="hint">1 linha = 64 bytes. As capacidades estão em escala reduzida (a L1 real tem ~512 linhas) para a animação caber na tela.</div>
+    </div>
+    <div class="group" data-level="5">
+      <div class="hardware-title"><h2>Sistema operacional</h2><button class="linkish" data-detail="sched">o que é o escalonador?</button></div>
+      <div class="row"><label for="swThreads">Threads</label><input type="range" id="swThreads" min="1" max="16" step="1"><span class="val" id="swThreads-v"></span></div>
+      <div class="row"><label for="quantum">Quantum</label><select id="quantum"></select><span class="val" id="quantum-v"></span></div>
+      <div class="hint">Em escala reduzida: um quantum real tem milhões de ciclos.</div>
+    </div>
+    <div class="note">Atalhos: espaço pausa/continua, ponto avança 1 ciclo. Clique nos blocos da planta para ler sobre cada peça.</div>
+    <details class="about" style="margin-top:12px">
+      <summary>Sobre o modelo (limitações conhecidas)</summary>
+      <ul>
+        <li>Execução em ordem, uma instrução por vez, sem sobreposição de misses. Um núcleo real tem execução fora de ordem e dezenas de misses em voo.</li>
+        <li>O pipeline (nível 4) tem 5 estágios, como nos livros; um núcleo real tem 14 a 20.</li>
+        <li>Só latência, sem largura de banda; sem coerência de cache entre núcleos.</li>
+        <li>Capacidades, latência do SSD e quantum do escalonador estão em escala reduzida; os números reais aparecem no painel de cada peça.</li>
+      </ul>
+    </details>
+  </aside>
+
+  <main>
+    <div class="transport">
+      <button class="primary" id="play">Pausar</button>
+      <button id="step1">1 ciclo</button>
+      <button id="step100">100 ciclos</button>
+      <button id="reset">Reiniciar</button>
+      <label class="clock" for="speed">velocidade</label>
+      <input type="range" id="speed" min="0" max="100" value="40">
+      <span class="clock" id="speed-v"></span>
+      <span class="spacer"></span>
+      <button id="compare-pin" title="Congela o hardware atual como A para comparar com o que você mudar depois">Fixar como A</button>
+      <button id="compare-clear" hidden>Limpar comparação</button>
+      <span class="clock" id="cycle"></span>
+    </div>
+
+    <div class="stage">
+      <canvas id="floor" aria-label="Planta do processador com dados em movimento" role="img"></canvas>
+      <div class="legend">
+        <span data-level="2"><i style="background:var(--l1)"></i>veio da L1</span>
+        <span data-level="2"><i style="background:var(--l2)"></i>L2</span>
+        <span data-level="2"><i style="background:var(--l3)"></i>L3</span>
+        <span data-level-only="1"><i style="background:var(--l2)"></i>veio da cache (dentro do chip)</span>
+        <span><i style="background:var(--ram)"></i>RAM</span>
+        <span><i style="background:var(--ssd)"></i>SSD</span>
+        <span data-level="4"><i class="ring"></i>instrução (chega em "buscar")</span>
+        <button class="linkish" data-detail="bus">o que são os fios?</button>
+        <span class="right" data-level-only="3">faixa do núcleo: verde executando · laranja esperando memória · cinza ociosa</span>
+        <span class="right" data-level="4">estágio: verde avançando · laranja parado (bolha)</span>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric"><div class="big" id="m-ipus">–</div><div class="lbl">instruções por µs (janela recente)</div></div>
+      <div class="metric"><div class="big" id="m-util">–</div><div class="lbl">tempo executando</div></div>
+      <div class="metric"><div class="big" id="m-wait">–</div><div class="lbl">tempo esperando memória</div></div>
+      <div class="metric"><div class="big" id="m-idle">–</div><div class="lbl">tempo ocioso (sem tarefa)</div></div>
+    </div>
+    <div class="hits">
+      <div class="lbl">De onde vieram os dados pedidos pelos núcleos</div>
+      <div class="bar" id="hitbar"></div>
+      <div class="hitlist" id="hitlist"></div>
+      <div class="lat" id="extra" hidden></div>
+      <div class="lat" id="lat"></div>
+    </div>
+    <div class="hits" id="compare" hidden>
+      <div class="lbl">Comparação lado a lado · A é o hardware fixado, B é o atual. Mude o hardware e veja a diferença com a mesma carga e a mesma semente.</div>
+      <div id="compare-body"></div>
+    </div>
+  </main>
+
+  <section class="learn" aria-label="Aprender">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-lessons" aria-selected="true">Lições</button>
+      <button role="tab" id="tab-detail" aria-selected="false">Peça selecionada</button>
+    </div>
+    <div id="lessons"></div>
+    <div id="detail" class="detail" hidden><p class="empty">Clique em um bloco da planta (SSD, RAM, L3, L2, L1, núcleo ou thread) para ver o que ele faz, o que está acontecendo nele agora e o que experimentar.</p></div>
+  </section>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

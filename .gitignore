@@ -1,0 +1,16 @@
+# dependências e artefatos de build
+node_modules/
+dist/
+
+# logs e caches de ferramentas
+*.log
+npm-debug.log*
+.vite/
+.vitest/
+
+# ajustes de editor e de sistema
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
