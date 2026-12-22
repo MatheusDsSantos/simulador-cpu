@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { Simulator, type ConfigPatch } from './engine';
 import { GpuSim, GPU_PRESETS, type GpuConfig } from './gpu';
 import { STORAGE } from './storage';
-import { cpuWatts, gpuWatts, gpuMaxWatts, eficiencia, powerReport, Psu, conectoresGpu } from './power';
+import { cpuWatts, gpuWatts, gpuMaxWatts, eficiencia, powerReport, Psu, conectoresGpu, cableWatts } from './power';
 
 const preset = (id: string): Partial<GpuConfig> => GPU_PRESETS.find(x => x.id === id)!.config;
 function cpuAfter(cfg: ConfigPatch, n = 60_000): Simulator {
@@ -92,5 +92,28 @@ describe('armazenamento', () => {
       return powerReport(s, new GpuSim({}), 650).partes.armazenamento;
     };
     expect(idle('nvme')).toBeLessThan(idle('hdd'));
+  });
+});
+
+describe('cabos da fonte', () => {
+  const sim = new Simulator({});
+  sim.run(50_000);
+  const r = powerReport(sim, new GpuSim(), 650);
+
+  it('os quatro cabos somam o consumo contínuo das peças', () => {
+    const w = cableWatts(r, 'nvme');
+    expect(w.atx + w.eps + w.pcie + w.sata).toBeCloseTo(r.dc, 6);
+  });
+
+  it('o cabo SATA só carrega quando o disco em uso é SATA ou HD', () => {
+    expect(cableWatts(r, 'nvme').sata).toBe(0);
+    expect(cableWatts(r, 'hdd').sata).toBeCloseTo(r.partes.armazenamento, 6);
+  });
+
+  it('o slot PCIe entrega no máximo 66 W de 12 V; o resto da placa de vídeo vem pelo cabo', () => {
+    const g = new GpuSim(); g.configure({ cudaCores: 16384, busBits: 384 });
+    const big = powerReport(sim, g, 1200);
+    const w = cableWatts(big, 'nvme');
+    expect(w.pcie).toBeCloseTo(big.partes.gpu - 66, 6);
   });
 });

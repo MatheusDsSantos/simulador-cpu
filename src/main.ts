@@ -131,6 +131,8 @@ const learn = createLearn(sim, {
   setSpeed: v => transport.setSpeed(v),
   setPlaying: p => transport.setPlaying(p),
   open3d,
+  gpu,
+  report: () => report,
 });
 
 // clique / hover na planta

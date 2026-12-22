@@ -3,6 +3,22 @@ import { WORKLOADS, STAGES, STAGE_NAMES, type Simulator, type ConfigPatch, type 
 import { CONTENT, type ComponentKind } from '../content/components';
 import { LESSONS } from '../content/lessons';
 import { fmtBytes, type DetailLevel } from './floorplan';
+import { STORAGE } from '../sim/storage';
+import { MEM_TYPES, GPU_WORKLOADS, PCIE_LANE_GBS, CORES_PER_SM, type GpuSim } from '../sim/gpu';
+import { eficiencia, cableWatts, type PowerReport } from '../sim/power';
+
+/** chaves da prancha que falam de uma peça com outro nome */
+const ALIAS: Record<string, string> = {
+  m2: 'storage-nvme', 'sata-ssd': 'storage-sata', 'hdd-drive': 'storage-hdd', sata: 'storage-sata',
+  'gpu-card': 'gpu', 'link:ram': 'dimm', 'link:gpu': 'pcie', 'link:nvme': 'storage-nvme',
+  'link:dmi': 'chipset', 'link:sata': 'storage-sata',
+};
+/** peças da placa de vídeo e do PC: existem em qualquer configuração */
+const ALWAYS = new Set(['storage-nvme', 'storage-sata', 'storage-hdd', 'gpu', 'sm', 'gpu-l2', 'memctl', 'gddr', 'membus', 'pcie',
+  'gpucarga', 'gpuclock', 'psu', 'board', 'chipset', 'dimm', 'socket', 'cable', 'energia']);
+const n0 = (v: number, d = 0): string => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const W = (v: number): string => n0(v) + ' W';
+type Kind3d = 'ram' | 'cpu' | 'gpu' | 'storage' | 'psu';
 
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
@@ -18,7 +34,7 @@ const el = (tag: string, cls?: string, text?: string): HTMLElement => {
 };
 
 /** botão "ver em 3D" com um mini ícone da peça desenhado em SVG */
-function make3dButton(kind: 'ram' | 'cpu', onClick: () => void): HTMLButtonElement {
+function make3dButton(kind: Kind3d, onClick: () => void): HTMLButtonElement {
   const b = document.createElement('button');
   b.className = 'btn-3d';
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -36,13 +52,32 @@ function make3dButton(kind: 'ram' | 'cpu', onClick: () => void): HTMLButtonEleme
     rect(1, 1, 16, 10, '#ffffff', 1.5);
     rect(3, 3, 3, 3, '#1b2430'); rect(7.5, 3, 3, 3, '#1b2430'); rect(12, 3, 3, 3, '#1b2430');
     rect(2, 9, 14, 1.5, '#ef9f27');
-  } else {
+  } else if (kind === 'cpu') {
     // processador: pacote quadrado, die no meio e as perninhas nas bordas
     rect(4, 1, 10, 12, '#ffffff', 1.5);
     rect(6.5, 4, 5, 6, '#1d9e75', 0.5);
     for (let i = 0; i < 3; i++) { rect(1.5, 3 + i * 4, 2, 1.5, '#ef9f27'); rect(14.5, 3 + i * 4, 2, 1.5, '#ef9f27'); }
+  } else if (kind === 'gpu') {
+    // placa de vídeo: corpo escuro, duas ventoinhas e os contatos dourados
+    rect(1, 2, 16, 8, '#2a2f36', 1.5);
+    rect(3, 4, 4, 4, '#7d8893', 2); rect(9, 4, 4, 4, '#7d8893', 2);
+    rect(4, 10.5, 9, 1.8, '#c8a24a');
+  } else if (kind === 'storage') {
+    // HD: caixa com o prato e o braço
+    rect(2, 1, 14, 12, '#ffffff', 1.5);
+    rect(4, 3, 8, 8, '#c4ccd2', 4);
+    rect(12.5, 4, 1.5, 7, '#e24b4a');
+  } else {
+    // fonte: caixa com a grade da ventoinha
+    rect(1, 2, 16, 10, '#2a2f36', 1.5);
+    for (let i = 0; i < 3; i++) rect(4, 4 + i * 2.5, 7, 1, '#7d8893');
+    rect(13, 4, 2, 6, '#1d9e75');
   }
-  b.append(svg, kind === 'ram' ? 'Ver a RAM em 3D' : 'Ver o processador em 3D');
+  const LABEL: Record<Kind3d, string> = {
+    ram: 'Ver a RAM em 3D', cpu: 'Ver o processador em 3D', gpu: 'Ver a placa de vídeo em 3D',
+    storage: 'Ver o disco em 3D', psu: 'Ver a fonte em 3D',
+  };
+  b.append(svg, LABEL[kind]);
   b.addEventListener('click', onClick);
   return b;
 }
@@ -62,8 +97,11 @@ export interface LearnDeps {
   setLevel(n: DetailLevel): void;
   setSpeed(v: number): void;
   setPlaying(p: boolean): void;
-  /** abre o inspetor 3D de uma peça (só a RAM por enquanto) */
+  /** abre o inspetor 3D de uma peça */
   open3d(kind: string): void;
+  /** a placa de vídeo e o relatório de energia, para o "na simulação agora" das peças novas */
+  gpu: GpuSim;
+  report(): PowerReport;
 }
 
 export function createLearn(sim: Simulator, deps: LearnDeps): LearnPanel {
@@ -140,13 +178,71 @@ export function createLearn(sim: Simulator, deps: LearnDeps): LearnPanel {
       case 'clock': return `${c.clockGHz.toFixed(1)} GHz = ${(c.clockGHz * 1e9).toLocaleString('pt-BR')} ciclos por segundo\nRAM em ciclos agora: ${sim.latencyFor('RAM')} (${c.ramNs} ns não mudam com o clock)`;
       case 'prefetch': return `prefetcher: ${c.prefetch ? `ligado, traz as próximas ${c.prefetchDepth} linhas` : 'desligado'}\nhit rate da L1 recente: ${pct(m.hitRate.L1)}`;
       case 'bus': return `latência total até o núcleo, em ciclos a ${c.clockGHz.toFixed(1)} GHz:\nL1 ${m.latencies.L1} · L2 ${m.latencies.L2} · L3 ${m.latencies.L3} · RAM ${m.latencies.RAM} · SSD ${m.latencies.SSD}\npartículas em voo agora: ${sim.particles.filter(p => sim.cycle - p.start <= p.lat).length}`;
+      case 'storage-nvme': case 'storage-sata': case 'storage-hdd': {
+        const id = kind.slice(8) as keyof typeof STORAGE, st = STORAGE[id], on = c.storage === id;
+        if (!on) return `${st.nome}: não está em uso. O disco da simulação agora é o ${STORAGE[c.storage].nome}.\nescolha o disco na ficha técnica da prancha 1 ou 2`;
+        const seek = id === 'hdd' ? `\nbuscas na janela recente: ${m.seeks} (cada uma custa ${n0(c.ssdNs)} ns; a página seguinte, ${n0(c.hddSeqNs)} ns)` : `\ncada leitura: ${n0(c.ssdNs)} ns = ${cyclesOf('SSD')}`;
+        return `${st.nome}, em uso · ${st.interface}\nacessos recentes que chegaram até o disco: ${pct(m.hitRate.SSD)}${seek}\nconsumo agora: ${W(deps.report().partes.armazenamento)}`;
+      }
+      case 'gpu': {
+        const g = deps.gpu, d = g.derived(), wl = GPU_WORKLOADS[g.config.workload];
+        return `${n0(d.porSegundo, d.porSegundo < 100 ? 1 : 0)} ${wl.unidadeCurta} em "${wl.nome}" · gargalo: ${d.gargalo === 'calculo' ? 'cálculo' : d.gargalo === 'memoria' ? 'memória' : 'PCIe'}\ncada ${wl.unidade.replace(/s$/, '')}: cálculo ${n0(d.tCompute, 2)} ms, VRAM ${n0(d.tMem, 2)} ms, PCIe ${n0(d.tPcie, 2)} ms\n${n0(d.tflops, 1)} TFLOPS · ${n0(d.memGBs)} GB/s · ${n0(d.vramGB, d.vramGB % 1 ? 1 : 0)} GB · ${W(deps.report().partes.gpu)}`;
+      }
+      case 'sm': {
+        const g = deps.gpu, d = g.derived();
+        return `${d.sms} SMs × ${CORES_PER_SM} = ${n0(g.config.cudaCores)} CUDA cores\nocupação do cálculo: ${pct(d.occ.sm)} (verde nas warps)\ntempo de cálculo por unidade: ${n0(d.tCompute, 2)} ms`;
+      }
+      case 'gpu-l2': {
+        const wl = GPU_WORKLOADS[deps.gpu.config.workload];
+        return `tráfego que passa pela L2 em cada ${wl.unidade.replace(/s$/, '')}: ${n0(wl.vramGB, 2)} GB\n(a L2 não é simulada à parte; esse número já é o que chega à VRAM)`;
+      }
+      case 'memctl': case 'gddr': {
+        const g = deps.gpu, d = g.derived(), mt = MEM_TYPES[g.config.memType];
+        const porChip = d.gbps * mt.bitsPorChip / 8;
+        return `${d.chips} chips ${mt.nome} de ${mt.bitsPorChip} bits e ${n0(g.config.chipGB, g.config.chipGB < 1 ? 1 : 0)} GB · ${n0(d.gbps, d.gbps % 1 ? 1 : 0)} Gbps por fio\ncada chip: ${n0(porChip, 1)} GB/s · todos juntos: ${n0(d.memGBs)} GB/s\nVRAM: ${n0(d.vramGB, d.vramGB % 1 ? 1 : 0)} GB; a carga precisa de ${n0(GPU_WORKLOADS[g.config.workload].assetsGB, 1)} GB`;
+      }
+      case 'membus': {
+        const g = deps.gpu, d = g.derived();
+        return `${g.config.busBits} bits ÷ 8 × ${n0(d.gbps, d.gbps % 1 ? 1 : 0)} Gbps = ${n0(d.memGBs)} GB/s\nocupação do barramento: ${pct(d.occ.mem)}\ntempo de VRAM por unidade: ${n0(d.tMem, 2)} ms`;
+      }
+      case 'pcie': {
+        const g = deps.gpu, d = g.derived(), gc = g.config;
+        const lim = gc.slotGen < gc.pcieGen ? ` (a placa é ${gc.pcieGen}.0, o slot é ${gc.slotGen}.0: vale o menor)` : '';
+        return `PCIe ${d.pcieGenEf}.0 ×${gc.pcieLanes}${lim}: ${gc.pcieLanes} × ${n0(PCIE_LANE_GBS[d.pcieGenEf], 2)} = ${n0(d.pcieGBs, 1)} GB/s\npor unidade: ${n0(GPU_WORKLOADS[gc.workload].uploadGB + d.spillGB, 3)} GB pela estrada${d.spillGB > 0 ? ` (${n0(d.spillGB, 2)} GB porque a VRAM transbordou)` : ''}\nocupação: ${pct(d.occ.pcie)} · ${n0(d.tPcie, 2)} ms por unidade`;
+      }
+      case 'gpucarga': {
+        const wl = GPU_WORKLOADS[deps.gpu.config.workload];
+        return `${wl.nome}, por ${wl.unidade.replace(/s$/, '')}:\n${n0(wl.tflop, 3)} TFLOP · ${n0(wl.vramGB, 2)} GB lidos da VRAM · ${n0(wl.uploadGB, 4)} GB pelo PCIe\nprecisa caber na VRAM: ${n0(wl.assetsGB, 1)} GB`;
+      }
+      case 'gpuclock': {
+        const g = deps.gpu, d = g.derived();
+        return `${n0(g.config.clockGHz, 2)} GHz × ${n0(g.config.cudaCores)} cores × 2 = ${n0(d.tflops, 1)} TFLOPS\ncálculo por unidade: ${n0(d.tCompute, 2)} ms · placa: ${W(deps.report().partes.gpu)}`;
+      }
+      case 'psu': case 'energia': {
+        const r = deps.report();
+        const est = r.estado === 'desarmou' ? 'DESARMADA: ' + r.motivo : r.estado === 'pico' ? 'no limite: ' + r.motivo : 'funcionando com folga';
+        return `fonte de ${W(r.capacidade)} · ${pct(r.carga)} de carga · ${pct(eficiencia(r.carga))} de eficiência\npeças: ${W(r.dc)} · tomada: ${W(r.tomada)} · calor na fonte: ${W(r.calor)}\npico da placa de vídeo: ${W(r.pico - r.dc + r.partes.gpu)}\n${est}`;
+      }
+      case 'board': case 'chipset': {
+        const r = deps.report();
+        return `placa-mãe e chipset: ${W(r.partes.placa)}\ndisco em uso: ${STORAGE[c.storage].nome}${c.storage === 'nvme' ? ' (direto no processador)' : ' (pelo chipset)'}\nplaca de vídeo: PCIe ${deps.gpu.derived().pcieGenEf}.0 ×${deps.gpu.config.pcieLanes}`;
+      }
+      case 'dimm': return `RAM: ${W(deps.report().partes.ram)} · latência ${c.ramNs} ns = ${cyclesOf('RAM')}\nacessos recentes atendidos na RAM: ${pct(m.hitRate.RAM)}\ncapacidade simulada: ${c.ramLines} linhas (${fmtBytes(c.ramLines)})`;
+      case 'socket': return `processador: ${c.cores} núcleos a ${c.clockGHz.toFixed(1)} GHz · ${W(deps.report().partes.cpu)}\nocupação: ${pct(m.utilization)} calculando · ${pct(m.waitFraction)} esperando memória`;
+      case 'cable': {
+        const w = cableWatts(deps.report(), c.storage);
+        const amp = (x: number) => n0(x / 12, 1) + ' A';
+        return `24 pinos: ${W(w.atx)} · CPU (8 pinos): ${W(w.eps)} (${amp(w.eps)} em 12 V)\nPCIe: ${W(w.pcie)} (${amp(w.pcie)}) · SATA: ${W(w.sata)}\na placa de vídeo pede: ${deps.report().conectoresGpu}`;
+      }
       case 'carga': return `carga atual: ${WORKLOADS[c.workload].nome}\n${WORKLOADS[c.workload].desc}\ndados: ${sim.workload.workingSet} linhas · código: ${sim.workload.codeLines} linhas · ${Math.round(sim.workload.memRatio * 100)}% das instruções acessam memória`;
       default: return '';
     }
   }
 
   function renderDetail(key: string): void {
-    const kind = key.split(':')[0] as ComponentKind;
+    let kind = key.split(':')[0] as ComponentKind;
+    // o disco da prancha 2 fala do tipo que está em uso
+    if (kind === 'ssd') kind = `storage-${sim.config.storage}` as ComponentKind;
     const t = CONTENT[kind];
     if (!t) return;
     const box = $('detail');
@@ -155,7 +251,11 @@ export function createLearn(sim: Simulator, deps: LearnDeps): LearnPanel {
     for (const s of t.experimente) ul.appendChild(el('li', undefined, s));
     const head: HTMLElement[] = [el('h3', undefined, t.titulo)];
     if (kind === 'ram') head.push(make3dButton('ram', () => deps.open3d('ram')));
-    if (kind === 'core') head.push(make3dButton('cpu', () => deps.open3d('cpu')));
+    if (kind === 'core' || kind === 'socket') head.push(make3dButton('cpu', () => deps.open3d('cpu')));
+    if (kind === 'dimm') head.push(make3dButton('ram', () => deps.open3d('ram')));
+    if (['gpu', 'sm', 'gddr', 'memctl', 'membus', 'gpu-l2'].includes(kind)) head.push(make3dButton('gpu', () => deps.open3d('gpu')));
+    if (kind.startsWith('storage-')) head.push(make3dButton('storage', () => deps.open3d('storage')));
+    if (kind === 'psu') head.push(make3dButton('psu', () => deps.open3d('psu')));
     box.replaceChildren(
       ...head, el('p', undefined, t.oQueE),
       el('h4', undefined, 'Na simulação agora'), live,
@@ -219,11 +319,12 @@ export function createLearn(sim: Simulator, deps: LearnDeps): LearnPanel {
   document.querySelectorAll<HTMLElement>('[data-detail]').forEach(b => b.addEventListener('click', () => select(b.dataset.detail as string)));
   renderLessons();
 
-  function select(key: string): void { selected = key; renderDetail(key); showTab('detail'); }
+  function select(key: string): void { key = ALIAS[key] ?? key; selected = key; renderDetail(key); showTab('detail'); }
 
   /** a peça selecionada ainda existe nesta configuração? */
   function stillExists(key: string): boolean {
     const [kind, a, b, k] = key.split(':');
+    if (ALWAYS.has(kind)) return true;
     if (kind === 'task') return a == null || !!sim.tasks[+a];
     if (kind === 'sched') return sim.config.scheduler;
     if (a == null) return true;

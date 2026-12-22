@@ -11,7 +11,7 @@
    desliga o computador. */
 
 import type { Config, Metrics, Simulator } from './engine';
-import { STORAGE } from './storage';
+import { STORAGE, type StorageId } from './storage';
 import { MEM_TYPES, deriveGpu, type GpuConfig, type GpuDerived, type GpuSim } from './gpu';
 
 // ---------------------------------------------------------------- processador
@@ -129,4 +129,17 @@ export class Psu {
     this.desarmada = false; this.motivo = '';
     return true;
   }
+}
+
+/** watts em cada cabo da fonte. O slot PCIe entrega até 75 W (66 W deles em 12 V); o resto
+    da placa de vídeo vem pelo cabo PCIe. O NVMe se alimenta pela placa-mãe (cabo de 24 pinos). */
+export function cableWatts(r: PowerReport, storage: StorageId): { atx: number; eps: number; pcie: number; sata: number } {
+  const slot = Math.min(66, r.partes.gpu * 0.3);
+  const disco = r.partes.armazenamento;
+  return {
+    eps: r.partes.cpu,
+    pcie: r.partes.gpu - slot,
+    atx: r.partes.placa + r.partes.ram + slot + (storage === 'nvme' ? disco : 0),
+    sata: storage === 'nvme' ? 0 : disco,
+  };
 }

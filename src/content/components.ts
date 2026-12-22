@@ -6,7 +6,13 @@ export type ComponentKind =
   | 'ssd' | 'ram' | 'l3' | 'l2' | 'l1' | 'core' | 'thread'
   | 'clock' | 'prefetch' | 'bus' | 'carga'
   // nível de detalhe 4 e 5 (BRIEF §9)
-  | 'stage' | 'regs' | 'l1i' | 'sched' | 'task';
+  | 'stage' | 'regs' | 'l1i' | 'sched' | 'task'
+  // armazenamento (prancha 2 e 1)
+  | 'storage-nvme' | 'storage-sata' | 'storage-hdd'
+  // placa de vídeo (prancha 3)
+  | 'gpu' | 'sm' | 'gpu-l2' | 'memctl' | 'gddr' | 'membus' | 'pcie' | 'gpucarga' | 'gpuclock'
+  // PC inteiro e energia (prancha 1)
+  | 'psu' | 'board' | 'chipset' | 'dimm' | 'socket' | 'cable' | 'energia';
 
 export interface ComponentText {
   titulo: string;
@@ -199,5 +205,211 @@ export const CONTENT: Record<ComponentKind, ComponentText> = {
       'Compare 2 e 8 threads de software em 2 núcleos: o total de instruções por µs é o mesmo; cada thread individual anda 4× mais devagar.',
     ],
     erroComum: 'Achar que criar mais threads deixa o programa mais rápido. Só até o número de threads de hardware; depois disso é só rodízio, com custo.',
+  },
+  'storage-nvme': {
+    titulo: 'SSD NVMe (no slot M.2)',
+    oQueE: 'Um SSD que conversa com o processador pelo PCIe, a mesma estrada da placa de vídeo, usando quatro lanes. Não tem peça nenhuma se mexendo: os dados ficam em chips de memória flash (NAND), e um controlador lê vários chips ao mesmo tempo. O protocolo NVMe foi desenhado para flash: aceita milhares de pedidos na fila ao mesmo tempo, em vez de um de cada vez.',
+    analogia: 'Um depósito com dezenas de balcões abertos ao mesmo tempo e uma estrada própria até a cozinha.',
+    numerosReais: 'Samsung 990 Pro (PCIe 4.0 ×4): até 7.450 MB/s de leitura e cerca de 1,4 milhão de leituras aleatórias de 4 KB por segundo. Latência de uma leitura: 20 a 100 µs. PCIe 4.0 ×4 dá no máximo uns 7,9 GB/s; um NVMe PCIe 5.0 chega a 12 a 14 GB/s. A simulação usa 1.000 ns por leitura para a animação continuar assistível.',
+    experimente: [
+      'Na prancha 2, carga "Abrir muitos arquivos pequenos": com o NVMe, as instruções por µs ficam várias vezes acima do SSD SATA.',
+      'Troque para o HD na prancha 1 e volte para cá: as partículas vermelhas ficam paradas no caminho por muito mais tempo.',
+    ],
+    erroComum: 'Achar que NVMe e M.2 são a mesma coisa. M.2 é o formato do encaixe; existe SSD M.2 que fala SATA (e é tão lento quanto um SATA comum). NVMe é o protocolo que usa o PCIe.',
+  },
+  'storage-sata': {
+    titulo: 'SSD SATA (2,5 polegadas)',
+    oQueE: 'O mesmo tipo de memória flash do NVMe, mas ligado por SATA, uma interface criada para HDs. O cabo SATA vai até o chipset, não direto ao processador, e o protocolo antigo (AHCI) aceita uma fila só, de 32 pedidos. Mesmo sem peças móveis, ele fica preso no teto da interface: 6 Gb/s.',
+    analogia: 'O mesmo depósito moderno, mas com um único portão estreito e uma estrada que passa pelo centro da cidade (o chipset).',
+    numerosReais: 'SATA III: 6 Gb/s no fio. Com a codificação 8b/10b sobram 600 MB/s, e os SSDs reais ficam em 530 a 560 MB/s. Leituras aleatórias de 4 KB: perto de 100 mil por segundo. Latência típica: 50 a 100 µs. A simulação usa 2.000 ns por leitura.',
+    experimente: [
+      'Carga "Abrir muitos arquivos pequenos": compare SATA com NVMe. O SATA perde porque cada leitura pequena paga mais caro, não por falta de "GB/s".',
+      'Carga "Carregar um arquivo grande": a diferença existe, mas é menor que a dos arquivos pequenos.',
+    ],
+    erroComum: 'Achar que um SSD SATA é "lento". Comparado a um HD, ele é dezenas de vezes mais rápido em leitura aleatória. Para um PC de escritório, a diferença para o NVMe quase não aparece.',
+  },
+  'storage-hdd': {
+    titulo: 'HD (disco rígido)',
+    oQueE: 'Pratos magnéticos girando e um braço com a cabeça de leitura que voa a nanômetros da superfície. Para ler um dado, o braço precisa ir até a trilha certa (busca) e esperar o setor passar embaixo dele (meia volta, em média). Depois de posicionado, ler os setores seguintes é rápido: é por isso que o HD vai bem em arquivos grandes e muito mal em arquivos pequenos espalhados.',
+    analogia: 'Uma vitrola: trocar de faixa exige levantar o braço e esperar o disco girar até o começo dela; ouvir a faixa inteira é contínuo.',
+    numerosReais: 'HD de 7.200 rpm: uma volta leva 8,3 ms, então meia volta são 4,2 ms. A busca média leva de 8 a 9 ms. Somando, cada leitura fora de sequência custa de 4 a 10 ms, e isso dá de 80 a 200 leituras aleatórias por segundo. Em leitura sequencial, de 150 a 250 MB/s. A simulação cobra 40.000 ns por busca e 2.500 ns pela próxima página da sequência.',
+    experimente: [
+      'Carga "Abrir muitos arquivos pequenos" com o HD: o processador praticamente para. Repare o braço do HD na prancha 1 ficando vermelho a cada busca.',
+      'Carga "Carregar um arquivo grande" com 1 núcleo: quase toda leitura é a página seguinte, sem busca. Agora use 2 núcleos: os dois disputam o braço e quase toda leitura vira busca.',
+    ],
+    erroComum: 'Comparar HD e SSD só pelos MB/s da caixa. Em leitura sequencial o HD perde "só" de 3 a 30 vezes; em leitura aleatória, perde mil vezes. É isso que faz um PC com HD demorar para ligar.',
+  },
+  gpu: {
+    titulo: 'Placa de vídeo (GPU)',
+    oQueE: 'Um segundo computador dentro do PC, especializado em fazer a mesma conta em milhares de dados ao mesmo tempo. Tem o seu chip (a GPU), a sua memória (VRAM) e a sua alimentação, e conversa com o processador pelo PCIe. Cada quadro de um jogo, ou cada token de uma IA, depende de três coisas ao mesmo tempo: calcular, ler a VRAM e receber dados pelo PCIe. A mais lenta das três decide.',
+    analogia: 'Uma fábrica com milhares de operários fazendo a mesma tarefa simples, abastecida por um armazém próprio ao lado (a VRAM) e por uma estrada que vem da cidade (o PCIe).',
+    numerosReais: 'RTX 4060: 3.072 CUDA cores, 8 GB em 128 bits, 272 GB/s, 115 W. RTX 4070: 5.888 cores, 12 GB em 192 bits, 504 GB/s, 200 W. RTX 4090: 16.384 cores, 24 GB em 384 bits, 1.008 GB/s, 450 W. Na simulação, a 4070 faz 196 quadros por segundo no jogo em 1080p.',
+    experimente: [
+      'Na ficha técnica, alterne os modelos prontos e veja o gargalo mudar de nome: a 4090 em 1080p fica presa na memória, a 4060 em 4K fica presa no PCIe.',
+      'Escolha a carga "IA respondendo (LLM)": em todas as RTX, o gargalo é a memória, e mais CUDA cores não mudam os tokens por segundo. Na GT 1030, o modelo nem cabe nos 2 GB, e o gargalo vira o PCIe.',
+    ],
+    erroComum: 'Escolher placa de vídeo só pela quantidade de VRAM. Uma placa com 16 GB num barramento estreito pode ser mais lenta que outra com 12 GB num barramento largo.',
+  },
+  sm: {
+    titulo: 'SM (multiprocessador de streaming)',
+    oQueE: 'O bloco de construção da GPU. Cada SM da geração Ada (RTX 40) tem 128 CUDA cores divididos em quatro grupos de 32. Um grupo executa uma warp: 32 threads fazendo exatamente a mesma instrução, cada uma no seu dado. Quando uma warp espera dado da memória, o SM passa para outra warp pronta no ciclo seguinte. É o mesmo truque do SMT do processador, levado ao extremo.',
+    analogia: 'Uma bancada com quatro equipes de 32 operários. Cada equipe recebe uma ordem por vez, e todos da equipe fazem a mesma coisa. Se uma equipe está esperando material, outra trabalha.',
+    numerosReais: 'RTX 4060: 24 SMs. RTX 4070: 46 SMs. RTX 4090: 128 SMs. Cada SM tem 128 KB de L1/memória compartilhada, 4 tensor cores e 1 RT core. "CUDA cores" é só SMs × 128: 46 × 128 = 5.888.',
+    experimente: [
+      'Na RTX 4070 em 1080p, caia de 5.888 para 3.072 CUDA cores: o fps vai de 196 para 102.',
+      'Agora suba para 7.680: o fps vai só a 229, porque a memória virou o gargalo e os SMs passam a esperar (as warps ficam âmbar).',
+    ],
+    erroComum: 'Comparar CUDA cores com núcleos de CPU. Um núcleo de CPU executa um programa inteiro sozinho; um CUDA core é uma via de uma conta, que só anda junto com as outras 31 da warp.',
+  },
+  'gpu-l2': {
+    titulo: 'Cache L2 da GPU',
+    oQueE: 'Uma cache compartilhada por todos os SMs, entre eles e a VRAM. Tudo o que sai da memória passa por ela, e o que vários SMs leem (uma textura, um peso da rede neural) pode ser atendido aqui sem nova viagem até os chips. A geração RTX 40 aumentou muito a L2, justamente para economizar barramento.',
+    analogia: 'O almoxarifado no meio da fábrica: o que todas as bancadas usam fica ali, perto, em vez de ir buscar no armazém lá fora.',
+    numerosReais: 'RTX 3070: 4 MB de L2. RTX 4060: 24 MB. RTX 4070: 36 MB. RTX 4090: 72 MB. Foi a L2 grande que permitiu à Nvidia usar barramentos mais estreitos (128 bits na 4060) sem perder tanto desempenho.',
+    experimente: [
+      'Esta simulação não modela a L2 à parte: o tráfego de cada carga (GB lidos por quadro) já é o que sobra depois dela. Repare na prancha que todo pacote laranja passa pela L2 antes de chegar a um SM.',
+    ],
+    erroComum: 'Achar que barramento mais estreito é sempre pior. Com uma L2 grande, parte das leituras nunca chega ao barramento; por isso a 4060 com 128 bits supera placas antigas com 256 bits.',
+  },
+  memctl: {
+    titulo: 'Controlador de memória',
+    oQueE: 'Cada chip de VRAM tem o seu controlador na borda da GPU, ligado a ele por 32 fios de dados (16 no caso de DDR). É ele que transforma "preciso deste endereço" em comandos para o chip. Mais controladores significam mais chips lidos em paralelo, e por isso o número de bits do barramento vem da conta controladores × 32.',
+    analogia: 'Cada doca de carga da fábrica atende um caminhão só. Mais docas, mais caminhões descarregando ao mesmo tempo.',
+    numerosReais: 'RTX 4070: 6 controladores de 32 bits = 192 bits. RTX 4090: 12 × 32 = 384. RTX 4060: 4 × 32 = 128. O número de controladores é decidido quando o chip é projetado, e não muda: por isso a 4060 Ti de 16 GB continua com 128 bits (usa chips de 4 GB, ou dois chips por controlador).',
+    experimente: [
+      'Mude o barramento de 192 para 128 bits: dois controladores e dois chips somem da prancha.',
+      'Troque GDDR6X por DDR5 mantendo 192 bits: o número de chips dobra para 12, porque cada chip DDR tem só 16 bits.',
+    ],
+    erroComum: 'Achar que dá para "adicionar memória" a uma placa de vídeo. Os chips são soldados e cada um está amarrado a um controlador do chip.',
+  },
+  gddr: {
+    titulo: 'Chip de VRAM (GDDR)',
+    oQueE: 'A memória da placa de vídeo. GDDR é uma versão da DDR feita para vazão: cada fio carrega muito mais bits por segundo, cada chip tem 32 bits de largura (DDR tem 8 ou 16) e os chips ficam soldados a poucos centímetros da GPU, com trilhas curtas. Em troca, gasta mais energia, custa mais por GB e não pode ser trocada. A RAM do PC (DDR) faz o caminho inverso: mais capacidade, mais barata e em pentes.',
+    analogia: 'A DDR é um armazém enorme na periferia; a GDDR é um armazém menor colado na fábrica, com dez portas largas.',
+    numerosReais: 'DDR5-6400: 6,4 Gbps por fio. GDDR6: 14 a 20 Gbps. GDDR6X (RTX 4070 e 4090): 21 Gbps. GDDR7 (RTX 50): 28 a 32 Gbps. Cada chip GDDR6X de 32 bits entrega 21 × 32 ÷ 8 = 84 GB/s; um pente de DDR5-6400, com 64 bits, entrega 51 GB/s.',
+    experimente: [
+      'Na RTX 4070, troque GDDR6X por DDR5: o jogo em 1080p cai de 196 para cerca de 70 fps. É o que acontece com as placas baratas que usam DDR.',
+      'Compare os dois modelos prontos da GT 1030: a mesma GPU, uma com GDDR5 (48 GB/s) e outra com DDR4 (17 GB/s).',
+    ],
+    erroComum: 'Achar que "GDDR6" é a sexta geração da DDR e mais nova que a DDR5. São famílias diferentes: GDDR6 é derivada da DDR4, otimizada para outra coisa.',
+  },
+  membus: {
+    titulo: 'Barramento de memória ("192 bits")',
+    oQueE: 'A soma dos fios de dados entre a GPU e todos os chips de VRAM. "192 bits" quer dizer 192 fios, cada um mandando um bit por vez, ao mesmo tempo. A banda de memória sai de uma conta simples: bits do barramento ÷ 8 (para virar bytes) × Gbps por fio. A prancha desenha um fio por bit, então dá para contar.',
+    analogia: 'Uma rodovia: o número de bits é o número de faixas, os Gbps são a velocidade de cada carro. Banda é carros por segundo.',
+    numerosReais: 'RTX 4070: 192 ÷ 8 × 21 = 504 GB/s. RTX 4060: 128 ÷ 8 × 17 = 272 GB/s. RTX 4090: 384 ÷ 8 × 21 = 1.008 GB/s. Para comparar, a RAM do PC com dois pentes DDR5-6000 dá 96 GB/s.',
+    experimente: [
+      'RTX 4070 em 1080p: de 192 para 128 bits, o fps cai de 196 para 153 e a memória vira o gargalo. A VRAM também cai de 12 para 8 GB, porque são dois chips a menos.',
+      'Carga "IA respondendo (LLM)": de 192 para 256 bits, os tokens por segundo sobem de 129 para 172. Na IA, banda é quase tudo.',
+    ],
+    erroComum: 'Ler "128 bits" como capacidade. É a largura da estrada, não o tamanho do armazém: a capacidade vem de quantos GB cada chip tem.',
+  },
+  pcie: {
+    titulo: 'PCI Express (PCIe)',
+    oQueE: 'A estrada entre o processador e a placa de vídeo (e o NVMe). É feita de lanes: cada lane é um par de fios para ir e outro para voltar. Uma placa ×16 usa 16 lanes; uma ×8 usa 8, e tem a metade da banda. Cada geração dobra a velocidade de cada lane. A ligação funciona na menor geração entre a placa e o slot da placa-mãe.',
+    analogia: 'A estrada entre a cidade e a fábrica. Enquanto a fábrica tem tudo no armazém dela (a VRAM), a estrada quase não é usada; quando falta espaço e é preciso buscar na cidade, a estrada vira o problema.',
+    numerosReais: 'Por lane, em cada sentido: PCIe 3.0 0,985 GB/s, 4.0 1,97 GB/s, 5.0 3,94 GB/s. Então PCIe 4.0 ×16 = 31,5 GB/s, e 4.0 ×8 = 15,8 GB/s. A RTX 4060 usa só 8 lanes; numa placa-mãe PCIe 3.0, ela fica com 7,9 GB/s.',
+    experimente: [
+      'RTX 4060 no jogo em 4K (as texturas não cabem nos 8 GB): 12,5 fps. Ponha o slot em PCIe 3.0: 6,3 fps. Mude as lanes para ×16: 25 fps.',
+      'A mesma 4060 no jogo em 1080p (tudo cabe na VRAM): o slot em PCIe 3.0 não muda nada, 100,8 fps.',
+      'RTX 4070 na carga "Treino de IA (lotes vindos da RAM)": de ×16 para ×8, os lotes por segundo caem de 52,5 para 26,3.',
+    ],
+    erroComum: 'Achar que PCIe 5.0 deixa o jogo mais rápido. Enquanto tudo cabe na VRAM, a estrada fica quase vazia; ela só importa quando a VRAM transborda ou a carga manda muito dado da RAM.',
+  },
+  gpucarga: {
+    titulo: 'Carga da placa de vídeo',
+    oQueE: 'O que a placa está fazendo. Cada carga é descrita por quatro números por unidade de trabalho (quadro, token, lote): quantos trilhões de contas exige, quantos GB lê da VRAM, quantos GB chegam da CPU pelo PCIe e quantos GB precisam caber na VRAM. É a proporção entre esses números que decide o gargalo, não a placa sozinha.',
+    analogia: 'A mesma fábrica pode fazer parafusos (muita máquina, pouco material) ou móveis (pouca máquina, muito material). O que trava depende do produto.',
+    numerosReais: 'Jogo em 1080p: 0,15 TFLOP, 2,2 GB de VRAM e 6 GB de texturas por quadro. LLM de 7 bilhões de parâmetros em 4 bits: cada token lê os 3,9 GB do modelo inteiro e faz só 0,014 TFLOP. Por isso IA local é limitada pela banda da VRAM.',
+    experimente: [
+      'Mantenha a RTX 4070 e troque só a carga: em 1080p o gargalo é o cálculo, na IA é a memória, no treino é o PCIe.',
+    ],
+    erroComum: 'Achar que "a placa X faz Y fps" é uma propriedade da placa. É da placa com uma carga; a mesma placa em outra carga troca de gargalo.',
+  },
+  gpuclock: {
+    titulo: 'Clock da GPU',
+    oQueE: 'Quantas vezes por segundo cada CUDA core faz uma conta. A capacidade de cálculo é cores × 2 × clock (o "2" é porque cada core faz uma multiplicação e uma soma por ciclo). Mas o clock só acelera o cálculo: a VRAM e o PCIe têm o seu próprio ritmo. E a energia sobe mais rápido que o clock, porque clock maior pede tensão maior.',
+    analogia: 'Fazer os operários trabalharem mais rápido não traz o caminhão de material mais cedo.',
+    numerosReais: 'RTX 4070: 2,48 GHz de boost; 5.888 × 2 × 2,5 GHz = 29,4 TFLOPS. Overclock típico: +100 a +200 MHz. A potência cresce com clock × tensão²: na simulação, de 2,5 para 3,0 GHz a placa vai de 195 W para 254 W.',
+    experimente: [
+      'RTX 4070 em 1080p: suba o clock de 2,5 para 3,0 GHz. O fps vai de 196 para 229 e para aí: a memória virou o gargalo.',
+      'Carga "IA respondendo (LLM)": o clock não muda os tokens por segundo (129 nos dois casos).',
+    ],
+    erroComum: 'Fazer overclock na GPU para IA local. O gargalo ali é a banda da memória; o overclock só aumenta o consumo.',
+  },
+  psu: {
+    titulo: 'Fonte de alimentação',
+    oQueE: 'Transforma a tensão da tomada (127 ou 220 V alternados) em 12 V, 5 V e 3,3 V contínuos para as peças. Os watts da etiqueta são o máximo que ela entrega continuamente às peças, não o que ela puxa da tomada. Nenhuma fonte é perfeita: parte da energia vira calor dentro dela. E toda fonte boa tem proteção contra sobrecarga: se as peças pedem mais do que ela aguenta, ela desliga tudo de uma vez.',
+    analogia: 'A caixa d\'água do prédio: tem um limite de vazão, e se todos abrirem as torneiras ao mesmo tempo além desse limite, a válvula de segurança fecha.',
+    numerosReais: '80 Plus Gold: pelo menos 87% de eficiência com 20% de carga, 90% com 50% e 87% com 100% (em 115 V). Uma fonte de 650 W entregando 325 W puxa uns 361 W da tomada. Placas de vídeo grandes têm picos de milissegundos bem acima da média: a RTX 4090 passa de 600 W em picos curtos.',
+    experimente: [
+      'Escolha a RTX 4090 na prancha 3 e uma fonte de 550 W aqui: a média cabe (90% de carga), mas o pico desarma a proteção.',
+      'Com a mesma 4090: 650 W fica no limite (aviso de pico) e 750 W funciona com folga.',
+      'Repare no ponto da curva de eficiência: ele fica no alto entre 40% e 60% de carga.',
+    ],
+    erroComum: 'Comprar a fonte "do tamanho exato" da soma das peças. Os picos da placa de vídeo e a perda de eficiência perto de 100% pedem folga; e uma fonte grande demais não gasta mais por ser grande.',
+  },
+  board: {
+    titulo: 'Placa-mãe',
+    oQueE: 'A placa que liga tudo: tem o soquete do processador, os slots de memória, os slots PCIe, os encaixes M.2, o chipset e os conectores de energia. As trilhas de cobre dela são os fios das ligações desenhadas na prancha. Ela também tem seu próprio consumo: reguladores de tensão (VRM), chipset, ventoinhas, USB, rede e som.',
+    analogia: 'O mapa viário da cidade: decide quais bairros têm avenida larga e quais só têm rua.',
+    numerosReais: 'ATX: 305 × 244 mm. Uma placa B650 ou B760 típica: 1 slot PCIe ×16 ligado ao processador, 2 a 3 encaixes M.2, 4 a 6 portas SATA, 4 slots de memória. Consumo próprio: 15 a 40 W (a simulação usa 25 W).',
+    experimente: [
+      'Passe o mouse pelas ligações: cada uma tem a banda escrita ao lado. A da memória e a da placa de vídeo saem direto do processador; SATA passa pelo chipset.',
+    ],
+    erroComum: 'Achar que a placa-mãe deixa o PC mais rápido. Ela não calcula nada; o que ela define é o que dá para ligar e com qual geração (PCIe 4.0 ou 5.0, DDR4 ou DDR5).',
+  },
+  chipset: {
+    titulo: 'Chipset',
+    oQueE: 'Um chip de apoio na placa-mãe que cuida do que não está ligado direto ao processador: portas SATA, USB extras, rede, som e alguns slots M.2 e PCIe a mais. Ele conversa com o processador por uma única ligação (DMI, nas placas Intel), que todos esses dispositivos dividem.',
+    analogia: 'Uma central de bairro: todo mundo do bairro chega ao centro pela mesma avenida.',
+    numerosReais: 'Intel DMI 4.0 ×8: cerca de 15,8 GB/s. AMD AM5: PCIe 4.0 ×4 até o chipset, cerca de 7,9 GB/s. Uma porta SATA usa no máximo 0,6 GB/s, então a avenida só congestiona se muita coisa ligada ao chipset trabalhar ao mesmo tempo.',
+    experimente: [
+      'Troque o disco para SSD SATA ou HD: as leituras passam a atravessar o chipset (a linha DMI acende) em vez de ir direto ao processador.',
+    ],
+    erroComum: 'Ligar o SSD mais rápido num M.2 do chipset. Funciona, mas divide a avenida com o resto; o primeiro M.2, ligado ao processador, é o melhor lugar para o disco do sistema.',
+  },
+  dimm: {
+    titulo: 'Pentes de memória (DDR5)',
+    oQueE: 'A RAM do PC, em pentes que se encaixam ao lado do processador. Cada pente fala com o controlador de memória do processador por 64 bits de dados; com dois pentes em slots alternados, o processador lê os dois ao mesmo tempo (dual channel), e a banda dobra. A latência não muda: continua sendo a distância até o pente.',
+    analogia: 'Dois balcões de atendimento em vez de um: a fila anda duas vezes mais rápido, mas cada atendimento leva o mesmo tempo.',
+    numerosReais: 'DDR5-6000: 6.000 milhões de transferências por segundo × 8 bytes = 48 GB/s por pente; dois pentes, 96 GB/s. Latência: 60 a 80 ns, e isso não melhorou muito em 20 anos. A GDDR6X da RTX 4070 tem 504 GB/s, mas são só 12 GB soldados.',
+    experimente: [
+      'Na prancha 2, reduza a latência da RAM de 80 para 40 ns na carga "Acesso aleatório" e compare com dobrar o clock.',
+      'Veja as partículas laranja da ligação até os pentes: elas aumentam quando a carga sai das caches.',
+    ],
+    erroComum: 'Usar um pente só de 16 GB em vez de dois de 8 GB. A capacidade é a mesma, mas um pente só tem metade da banda.',
+  },
+  socket: {
+    titulo: 'Processador no soquete',
+    oQueE: 'O processador da prancha 2, visto de fora: os mini núcleos acendem verdes quando calculam e laranja quando esperam memória, como lá. Ele recebe energia por um cabo próprio, o de 8 pinos (EPS), porque o consumo dele varia muito e muito rápido. O soquete tem mais de mil contatos: energia, as lanes PCIe, os canais de memória.',
+    analogia: 'A cozinha central do restaurante, com entrada de gás própria.',
+    numerosReais: 'AM5: 1.718 contatos (LGA 1718). LGA 1700 (Intel 12ª a 14ª geração): 1.700. Consumo: um Ryzen 7 7800X3D fica perto de 90 W em jogos; um Core i9-14900K chega a 253 W. Na simulação, 4 núcleos ocupados vão de 48 W a 3 GHz para 107 W a 5 GHz.',
+    experimente: [
+      'Na prancha 2, suba o clock de 3 para 5 GHz com 4 núcleos ocupados e volte aqui: o cabo da CPU mais que dobra.',
+      'Carga "Acesso aleatório": os núcleos passam quase todo o tempo laranja e o consumo do processador cai.',
+    ],
+    erroComum: 'Achar que o TDP da caixa é o consumo. É uma referência térmica; processadores modernos passam dele por segundos ou minutos sempre que a refrigeração deixa.',
+  },
+  cable: {
+    titulo: 'Cabos de energia',
+    oQueE: 'A fonte manda energia por cabos separados: 24 pinos para a placa-mãe (memória, chipset, NVMe e os 75 W do slot da placa de vídeo), 8 pinos para o processador, PCIe para a placa de vídeo e SATA para os discos. Quase tudo vai em 12 V, e a corrente é watts ÷ 12: 300 W são 25 ampères. O tracejado de cada cabo anda na proporção da corrente.',
+    analogia: 'Os canos que saem da caixa d\'água: um para cada andar, com a largura de acordo com o consumo.',
+    numerosReais: 'Slot PCIe: até 75 W. Cabo PCIe de 8 pinos: 150 W cada. 12V-2x6 (o conector das RTX 40 e 50): até 600 W. EPS de 8 pinos do processador: cerca de 300 W. Um cabo mal encaixado esquenta: foi o problema dos primeiros 12VHPWR.',
+    experimente: [
+      'Escolha a GT 1030 na prancha 3: ela não precisa de cabo PCIe, o slot basta. Com a RTX 4090, o cabo PCIe passa de 350 W, mais que dois cabos de 8 pinos aguentariam: por isso ela usa o 12V-2x6.',
+    ],
+    erroComum: 'Usar adaptadores de SATA ou Molex para alimentar uma placa de vídeo. Esses cabos não foram feitos para essa corrente e podem derreter.',
+  },
+  energia: {
+    titulo: 'Consumo e eficiência',
+    oQueE: 'Três números diferentes que costumam ser confundidos: o que as peças consomem (saída da fonte), o que a fonte puxa da tomada (é isso que aparece na conta de luz) e a diferença entre os dois, que vira calor dentro da fonte. A eficiência muda com a carga: a curva da prancha mostra que ela é melhor perto da metade da capacidade.',
+    analogia: 'Um carro: a potência que chega às rodas é sempre menor que a do motor; a diferença sai como calor pelo radiador.',
+    numerosReais: 'Um PC com RTX 4070 jogando consome cerca de 250 a 350 W nas peças. Quatro horas por dia com 280 W na tomada dão uns 34 kWh por mês; a R$ 0,80 o kWh, cerca de R$ 27. A simulação estima cada peça: processador pelo clock e pela ocupação, placa de vídeo pelos SMs e pela memória, mais 25 W da placa-mãe.',
+    experimente: [
+      'Na prancha 3, troque a placa por uma GT 1030: o consumo total cai para menos de 80 W e a fonte de 650 W fica abaixo de 20% de carga, onde a eficiência é pior.',
+      'Pause a simulação e mude a fonte de 650 para 1.200 W: o consumo das peças não muda, mas a carga cai e a eficiência piora um pouco.',
+    ],
+    erroComum: 'Achar que uma fonte de 1.000 W gasta 1.000 W. Ela entrega só o que as peças pedem; o número é o limite, não o consumo.',
   },
 };

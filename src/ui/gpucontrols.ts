@@ -89,7 +89,7 @@ export function renderGpuMetrics(gpu: GpuSim): void {
   $('g-rate').textContent = rate >= 100 ? num(rate) : num(rate, 1);
   $('g-rate-l').textContent = `${wl.unidade} por segundo (${wl.unidadeCurta})`;
   $('g-neck').textContent = NECK[d.gargalo];
-  $('g-mem').textContent = `${num(d.memGBs)} GB/s`;
+  $('g-band').textContent = `${num(d.memGBs)} GB/s`;
   $('g-watts').textContent = `${num(tween('w', gpuWatts(c, d).medio))} W`;
   const rows: Array<[string, number, number, string, boolean]> = [
     ['Cálculo nos SMs', d.occ.sm, d.tCompute, COLORS.L1, d.gargalo === 'calculo'],

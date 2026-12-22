@@ -7,7 +7,7 @@
 import type { Simulator } from '../sim/engine';
 import { STORAGE } from '../sim/engine';
 import { GPU_PRESETS, type GpuSim } from '../sim/gpu';
-import { eficiencia, type PowerReport } from '../sim/power';
+import { eficiencia, cableWatts, type PowerReport } from '../sim/power';
 import {
   INK, GRAPHITE, RULE, RULE_STRONG, SHEET, WASH, COLORS, PCIE, GDDR, GREEN_FILL, ORANGE_FILL, IDLE_FILL,
   font, rrect, carimbo, blockBox, hatch, num, inside, type Rect,
@@ -122,18 +122,6 @@ export class PcFloor {
     return st === 'nvme' ? { x: b.x + b.w + 6, y: b.y + 4, w: 46, h: 18 } : { x: b.x + b.w - 52, y: b.y + b.h - 24, w: 46, h: 18 };
   }
 
-  /** watts em cada cabo, a partir do relatório de energia */
-  private cableWatts(r: PowerReport): Record<Cable['key'], number> {
-    const st = this.sim.config.storage;
-    const slot = Math.min(66, r.partes.gpu * 0.3); // o slot entrega até 75 W; o resto vem pelo cabo
-    return {
-      eps: r.partes.cpu,
-      pcie: r.partes.gpu - slot,
-      atx: r.partes.placa + r.partes.ram + slot + (st === 'nvme' ? r.partes.armazenamento : 0),
-      sata: st === 'nvme' ? 0 : r.partes.armazenamento,
-    };
-  }
-
   draw(now: number): void {
     const ctx = this.ctx;
     if (!this.canvas.width || !(this.canvas.parentElement as HTMLElement).clientWidth) return;
@@ -141,7 +129,7 @@ export class PcFloor {
     const dt = Math.min(0.1, Math.max(0, (now - (this.lastT || now)) / 1000));
     this.lastT = now;
     const run = this.playing && !this.reduced;
-    const cw = this.cableWatts(r);
+    const cw = cableWatts(r, c.storage);
     ctx.clearRect(0, 0, PC_BASE_W, H);
 
     // placa-mãe
