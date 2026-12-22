@@ -9,7 +9,7 @@ Vite + TypeScript + Canvas 2D, sem framework de UI. Three.js só nos inspetores 
 ```
 npm install
 npm run dev      # servidor de desenvolvimento em http://localhost:5173
-npm test         # 39 testes do motor (vitest)
+npm test         # 105 testes dos motores (vitest)
 npm run build    # tsc --noEmit + build de produção em dist/
 npm run preview  # serve o dist/ já construído
 ```
@@ -27,20 +27,35 @@ Requer Node 22 LTS ou mais novo (o Vite 8 não roda em Node 18). Ver `README.md`
 ## Estrutura
 
 ```
-src/sim/        motor: engine.ts, workloads.ts, engine.test.ts
-src/ui/         floorplan.ts (planta em Canvas), particles.ts, controls.ts,
-                metrics.ts, learn.ts, compare.ts, inspector3d.ts
-src/content/    components.ts (textos das peças), ram3d.ts e cpu3d.ts
-                (partes dos modelos 3D), lessons.ts (as nove lições)
-src/main.ts     liga motor, planta, controles, métricas, painel e comparação
+src/sim/        engine.ts (CPU, ciclo a ciclo), storage.ts (NVMe, SATA, HD),
+                gpu.ts (vazão da placa de vídeo, em ms), power.ts (watts,
+                fonte, cabos), workloads.ts, e os testes *.test.ts
+src/ui/         views.ts (as três abas), theme.ts (tokens da prancha),
+                pcfloor.ts + pccontrols.ts (PC inteiro), floorplan.ts +
+                controls.ts (processador), gpufloor.ts + gpucontrols.ts
+                (placa de vídeo), particles.ts, metrics.ts, learn.ts,
+                compare.ts, inspector3d.ts (escolhe o modelo 3D)
+src/ui/three/   modal.ts (cena, picking, texto ao vivo), common.ts e um
+                arquivo por modelo: dimm, cpu, gpu, storage, psu
+src/content/    components.ts (textos das peças), ram3d, cpu3d, gpu3d,
+                storage3d, psu3d (partes 3D), lessons.ts (dezesseis lições)
+src/main.ts     liga motores, pranchas, controles, métricas, painel,
+                energia e comparação
 prototipo/      protótipo original em HTML/JS puro — referência, não editar
 ```
+
+Especificação das pranchas do PC e da placa de vídeo:
+`docs/superpowers/specs/2026-12-22-pc-completo-design.md`.
 
 ## Modelo de simulação, em uma tela
 
 Ciclo a ciclo. Cada núcleo tem uma ou duas threads de hardware (SMT) e uma única unidade de execução, que atende uma thread pronta por ciclo em rodízio. Cada thread executa um fluxo infinito de instruções geradas pela carga: cálculo (ocupa a ALU por N ciclos) ou leitura (procura o dado em L1, L2, L3, RAM, SSD).
 
 As caches contam em ciclos e escalam com o clock; a RAM e o SSD contam em nanossegundos e não escalam. É isso que faz mais clock render pouco em carga presa na memória, e é o coração didático do simulador.
+
+O armazenamento (`storage.ts`) entra no motor da CPU como o último nível: NVMe e SATA têm latência fixa; o HD paga uma busca inteira para qualquer página que não seja a seguinte.
+
+A placa de vídeo (`gpu.ts`) é outro modelo, de vazão: o tempo por quadro, token ou lote é o maior entre cálculo, VRAM e PCIe; o que transborda da VRAM passa pelo PCIe. Ela avança por milissegundos, independente do motor da CPU. `power.ts` junta as duas: P ∝ f·V² na CPU, ocupação na GPU, curva 80 Plus Gold e proteção da fonte (contínua acima da capacidade ou pico acima de 1,25×). Com a fonte desligada, as duas simulações param.
 
 Níveis de detalhe: 1 núcleo e RAM · 2 mais as caches · 3 mais vários núcleos e SMT · 4 mais o pipeline de cinco estágios, registradores e L1 de instruções · 5 mais o escalonador do sistema operacional.
 
@@ -49,6 +64,7 @@ Níveis de detalhe: 1 núcleo e RAM · 2 mais as caches · 3 mais vários núcle
 - Paleta e tipografia do protótipo (§5 do brief). Só a planta e a faixa de métricas têm moldura; o resto se separa por espaço em branco e uma linha fina. Um fundo único agrupa o que está dentro do chip.
 - Movimento só onde carrega significado: as partículas, os números das métricas caminhando até o valor real, as barras de ocupação suavizadas, a entrada da planta depois de mudar o layout. Tudo respeita `prefers-reduced-motion`.
 - Rótulos da lateral são curtos; o contexto vem do título do grupo, e a coluna da direita mostra o valor na unidade real.
+- Três pranchas, uma por aba (PC inteiro, processador e memória, placa de vídeo), com cotas e carimbo. Tokens em `theme.ts`; fonte única Archivo.
 - Os inspetores 3D vivem em modais, fora da planta. A planta continua sendo geometria desenhada, nunca imagem.
 
 ## Armadilhas já pagas
@@ -58,6 +74,11 @@ Níveis de detalhe: 1 núcleo e RAM · 2 mais as caches · 3 mais vários núcle
 - `Simulator.metrics()` ganhou campos que o protótipo não tem (`l1iHitRate`, `switches`). O teste de paridade usa `toMatchObject`, não `toEqual`.
 - O painel "Peça selecionada" pode estar apontando para uma peça que sumiu (menos núcleos, SMT desligado, nível abaixo de 4). `learn.refresh()` checa isso antes de redesenhar.
 
+- A janela das métricas da CPU é de uns 20 mil ciclos, mas uma busca do HD dura uns 120 mil. Afirmações sobre o HD (lição, painel) usam totais desde o início, não a janela.
+- O picking dos modelos 3D é recursivo e sobe até o primeiro pai com `userData.part`; um material compartilhado entre partes faz uma seleção acender a outra (o cubo da ventoinha já teve esse bug).
+- Ids de elementos repetidos entre as pranchas quebram em silêncio: o controle preenche o primeiro que achar. Já aconteceu com `g-mem`; o cartão de métrica virou `g-band`.
+- Lições de outras pranchas só aplicam a configuração da CPU se ela mudou; reaplicar zera as métricas e a lição da fonte desarmava pelo pico em vez da média.
+
 ## Testes de navegador
 
-Os testes de interface não moram no repositório: são scripts Playwright criados na pasta temporária da sessão, apontando para o Edge já instalado. Rodam contra `npm run dev`. Se precisar recriá-los, o que eles cobrem é: abrir em menos de dois segundos, clicar em cada bloco e conferir os sete itens do painel, percorrer as lições conferindo que os números batem com o texto, trocar os cinco níveis, medir os quadros por segundo com quatro núcleos e SMT, os atalhos de teclado, o empilhamento abaixo de 1100 px e os dois inspetores 3D.
+Os testes de interface não moram no repositório: são scripts Playwright criados na pasta temporária da sessão, apontando para o Edge já instalado. Rodam contra `npm run dev`. Se precisar recriá-los, o que eles cobrem é: abrir em menos de dois segundos, clicar em cada bloco e conferir os sete itens do painel, percorrer as lições conferindo que os números batem com o texto, trocar os cinco níveis, medir os quadros por segundo com quatro núcleos e SMT, os atalhos de teclado, o empilhamento abaixo de 1100 px, as três pranchas (clique em cada peça, fonte desarmando e religando) e os cinco inspetores 3D.

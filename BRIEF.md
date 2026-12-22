@@ -149,11 +149,39 @@ o bloco do núcleo, que contém uma faixa por thread de hardware.
   borda na sua cor.
 - Hover muda o cursor; clique seleciona a peça e abre o painel.
 
-Paleta e tipografia do protótipo (manter): fundo #eef1f5, painéis
-brancos, tinta #1b2430, texto secundário #5b6675, linhas #d7dde6.
-IBM Plex Sans para texto, IBM Plex Mono para números e estados.
-Sem gradientes, sombras ou animações decorativas: o movimento das
-partículas é a única animação e ela carrega significado.
+Visual de prancha técnica (substituiu a paleta do protótipo em dezembro
+de 2026): papel #edf1f0, folha #fbfcfb, nanquim #14202b, grafite
+#55626d, linhas #cdd6d8 e #9eadb2. As cores dos níveis continuam (L1
+#1d9e75, L2 #378add, L3 #7f77dd, RAM #ef9f27, armazenamento #e24b4a);
+GDDR #c8651b e PCIe #4257b2 são novas. Uma família só, Archivo (eixos de
+largura e peso), com algarismos tabulares; sem caixa alta nos rótulos e
+sem monoespaçado. Cada prancha tem cotas (as medidas desenhadas como num
+projeto: banda, TFLOPS, watts) e um carimbo no canto. Sem gradientes,
+sombras ou animações decorativas: tudo o que se move carrega significado.
+
+### 5.1 As três pranchas
+
+A tela tem três abas, uma por prancha, e a mesma lateral de lições e
+peças:
+
+1. **PC inteiro.** A placa-mãe vista de cima: soquete com mini núcleos
+   acesos pelo motor da CPU, pentes de memória, M.2 com o NVMe, chipset,
+   SSD SATA e HD fora da placa, a placa de vídeo no slot ×16 e a fonte.
+   Os cabos de energia são tracejados que andam na proporção da
+   corrente, com os watts escritos; as ligações de dados têm a banda ao
+   lado. Embaixo, a curva de eficiência 80 Plus Gold com o ponto de
+   carga atual. Se as peças pedem mais que a fonte aguenta, a proteção
+   desliga tudo e as duas simulações param até religar.
+2. **Processador e memória.** A planta deste documento (§4 a §10), com o
+   armazenamento escolhível: SSD NVMe, SSD SATA ou HD (com busca).
+3. **Placa de vídeo.** Um modelo de vazão separado, em milissegundos: o
+   tempo de cada quadro (ou token, ou lote) é o maior entre calcular nos
+   SMs, ler a VRAM e receber dados pelo PCIe. A prancha desenha um fio
+   por bit do barramento (192 bits = 6 chips × 32) e uma linha por lane
+   do PCIe; quando a VRAM não cabe, o que transborda passa pelo PCIe.
+
+A especificação completa das pranchas 1 e 3 está em
+`docs/superpowers/specs/2026-12-22-pc-completo-design.md`.
 
 ## 6. Controles
 
@@ -248,6 +276,12 @@ Para cobrir o ciclo completo, nesta ordem de valor didático:
 6. **GPU e dispositivos de E/S** (v3, opcional). Um bloco "GPU" com sua
    própria memória e o caminho PCIe; um bloco "rede/disco" gerando
    interrupções. Aqui vale parar: o simulador é sobre CPU e memória.
+   *Feito em parte (dezembro de 2026):* a placa de vídeo ganhou a prancha
+   3, com um modelo de vazão próprio (não entra no motor da CPU); o
+   armazenamento virou escolhível (NVMe, SATA, HD com busca); energia e
+   fonte ficaram na prancha 1. Interrupções e rede continuam de fora. O
+   item 4 também existe só na placa de vídeo: lá há banda; na CPU,
+   continua só latência.
 
 Cada item entra como novo nível de detalhe que o usuário liga (§10), não
 como complexidade obrigatória.
