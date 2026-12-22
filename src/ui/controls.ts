@@ -111,12 +111,18 @@ export interface Transport {
   cyclesPerFrame(): number;
   /** posição 0–100 do slider de velocidade */
   setSpeed(v: number): void;
+  /** posição atual 0–100 do slider */
+  speedValue(): number;
+  /** reescreve o rótulo da velocidade (a unidade muda conforme a prancha) */
+  refreshLabel(): void;
 }
 
 export interface TransportDeps {
   onReset(): void;
   /** avança N ciclos (o chamador avança também o simulador de comparação) */
   onStep(n: number): void;
+  /** rótulo da velocidade na unidade da prancha visível; sem ele, ciclos por quadro */
+  label?(v: number): string;
 }
 
 /** Pausar/Continuar, 1 ciclo, 100 ciclos, Reiniciar, velocidade; atalhos espaço e ponto */
@@ -125,7 +131,7 @@ export function createTransport(deps: TransportDeps): Transport {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let playing = !reduced; // BRIEF §12: com movimento reduzido, começa pausado
 
-  function updateSpeedLabel(): void { $('speed-v').textContent = speedFor(+speed.value) + ' ciclos/quadro'; }
+  function updateSpeedLabel(): void { $('speed-v').textContent = deps.label ? deps.label(+speed.value) : speedFor(+speed.value) + ' ciclos/quadro'; }
   function setPlaying(p: boolean): void { playing = p; $('play').textContent = p ? 'Pausar' : 'Continuar'; }
 
   speed.addEventListener('input', updateSpeedLabel); updateSpeedLabel();
@@ -145,5 +151,7 @@ export function createTransport(deps: TransportDeps): Transport {
     setPlaying,
     cyclesPerFrame: () => speedFor(+speed.value),
     setSpeed(v: number) { speed.value = String(v); updateSpeedLabel(); },
+    speedValue: () => +speed.value,
+    refreshLabel: updateSpeedLabel,
   };
 }
