@@ -265,7 +265,7 @@ export const DEFAULT_CONFIG: Config = {
   prefetchDepth: 4,
   pageLines: 64,
   storage: 'nvme',
-  hddSeqNs: 1500,
+  hddSeqNs: 2500,
   workload: 'sequencial',
   seed: 7,
   pipeline: false,

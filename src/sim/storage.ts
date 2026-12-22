@@ -39,7 +39,7 @@ export const STORAGE: Record<StorageId, StorageType> = {
     watts: { idle: 1, ativo: 3 },
   },
   hdd: {
-    nome: 'HD (disco rígido 7200 rpm)', curto: 'HD', ssdNs: 40000, seqNs: 1500,
+    nome: 'HD (disco rígido 7200 rpm)', curto: 'HD', ssdNs: 40000, seqNs: 2500,
     realNs: '4 a 10 ms com busca', bandaMBs: 200, interface: 'SATA 6 Gb/s, pelo chipset',
     watts: { idle: 5, ativo: 8 },
   },

@@ -72,7 +72,7 @@ o HD fica em 1:150 para a animação andar (a UI diz isso).
 |---|---|---|---|
 | SSD NVMe (PCIe 4.0 ×4) | 1.000 ns | ~50 µs | ~7.000 MB/s |
 | SSD SATA | 2.000 ns | ~90 µs | ~550 MB/s |
-| HD 7200 rpm | 40.000 ns (busca) · 1.500 ns (página seguinte) | 4–10 ms (busca) | ~200 MB/s |
+| HD 7200 rpm | 40.000 ns (busca) · 2.500 ns (página seguinte) | 4–10 ms (busca) | ~200 MB/s |
 
 Regra nova, só com `storage === 'hdd'`: se a página pedida é a seguinte à última lida, não há busca
 (`hddSeqNs`); senão paga a busca completa. Isso faz o HD ir razoável em leitura sequencial de uma tarefa
