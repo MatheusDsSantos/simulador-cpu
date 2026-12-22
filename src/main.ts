@@ -2,11 +2,15 @@
 import './style.css';
 import { Simulator, type ConfigPatch } from './sim/engine';
 import { Floorplan, type DetailLevel } from './ui/floorplan';
-import { createControls, createTransport, createLevelControl, speedFor } from './ui/controls';
+import { createControls, createTransport, createLevelControl, speedFor, storagePatch } from './ui/controls';
 import { GpuSim, type GpuConfig } from './sim/gpu';
 import { GpuFloor } from './ui/gpufloor';
 import { createGpuControls, renderGpuMetrics, resetGpuTweens } from './ui/gpucontrols';
-import { renderMetrics, resetMetricTweens } from './ui/metrics';
+import { renderMetrics, renderPcMetrics, resetMetricTweens } from './ui/metrics';
+import { Psu, powerReport, type PowerReport } from './sim/power';
+import { PcFloor } from './ui/pcfloor';
+import { createPcControls, fonteRecomendada } from './ui/pccontrols';
+import type { StorageId } from './sim/engine';
 import { createLearn } from './ui/learn';
 import { createCompare } from './ui/compare';
 import { createViews, type ViewId } from './ui/views';
@@ -39,6 +43,45 @@ function applyGpu(p: Partial<GpuConfig>): void {
   learn.refresh();
 }
 const gpuControls = createGpuControls(gpu, applyGpu);
+
+// energia: a fonte alimenta as duas simulações; desarmada, as duas param
+const psu = new Psu(650);
+let report: PowerReport = powerReport(sim, gpu, psu.watts);
+const pcCanvas = document.getElementById('pc-floor') as HTMLCanvasElement;
+const pcFloor = new PcFloor(pcCanvas, sim, gpu, () => report);
+const tripped = document.getElementById('tripped') as HTMLElement;
+function updatePower(): void {
+  report = powerReport(sim, gpu, psu.watts);
+  psu.check(report);
+  showTripped();
+}
+function showTripped(): void {
+  tripped.hidden = !psu.desarmada;
+  if (!psu.desarmada) return;
+  // a cobertura vai para a prancha visível: quem trocou a placa na prancha 3 vê ali o desligamento
+  const sheet = document.getElementById(`sheet-${views?.current ?? 'cpu'}`);
+  if (sheet && tripped.parentElement !== sheet) sheet.appendChild(tripped);
+  (document.getElementById('tripped-why') as HTMLElement).textContent = psu.motivo + ' Diminua a carga (outra placa, menos núcleos ou clock) ou escolha uma fonte maior, e religue.';
+  (document.getElementById('tripped-psu') as HTMLElement).textContent = `Trocar para uma fonte de ${fonteRecomendada(report)} W`;
+}
+function setPsu(watts: number): void {
+  psu.watts = watts;
+  report = powerReport(sim, gpu, psu.watts);
+  if (psu.desarmada) psu.religar(report); // trocar a fonte já tenta religar
+  else psu.check(report);
+  showTripped();
+  pcControls.sync(report);
+}
+const pcControls = createPcControls(psu, sim, gpu, {
+  setPsu,
+  setStorage: (id: StorageId) => apply(storagePatch(id)),
+});
+document.getElementById('religar')?.addEventListener('click', () => {
+  report = powerReport(sim, gpu, psu.watts);
+  psu.religar(report);
+  showTripped();
+});
+document.getElementById('tripped-psu')?.addEventListener('click', () => setPsu(fonteRecomendada(report)));
 /** câmera lenta da placa: ms simulados por segundo real (o slider vai de ~0,25 ms/s a ~500 ms/s) */
 const gpuMsPerSec = (v: number): number => Math.pow(10, (v / 100) * 3.3 - 0.6);
 const fmtMs = (ms: number): string => ms >= 10 ? Math.round(ms).toLocaleString('pt-BR') : ms.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
@@ -77,6 +120,8 @@ function open3d(kind: string): void {
 var views = createViews((v: ViewId) => {
   if (v === 'cpu') { floor.resize(); floor.layout(); }
   if (v === 'gpu') { gpuFloor.resize(); gpuFloor.layout(); }
+  if (v === 'pc') pcFloor.resize();
+  showTripped();
   transport.refreshLabel();
 });
 
@@ -109,21 +154,37 @@ gpuCanvas.addEventListener('click', ev => {
   else if (k) learn.select(gpuKind(k));
 });
 
+// clique / hover no PC inteiro
+pcCanvas.addEventListener('mousemove', ev => { pcFloor.hot = pcFloor.hitTest(ev); pcCanvas.classList.toggle('hot', !!pcFloor.hot); });
+pcCanvas.addEventListener('mouseleave', () => { pcFloor.hot = null; pcCanvas.classList.remove('hot'); });
+pcCanvas.addEventListener('click', ev => {
+  const k = pcFloor.hitTest(ev);
+  if (k === 'psu3d') open3d('psu');
+  else if (k === 'gpu3d') open3d('gpu');
+  else if (k === 'storage3d') open3d('storage');
+  else if (k) learn.select(k);
+});
+
 // laço principal
 let lastMetrics = 0, lastTs = 0;
 function frame(ts: number): void {
   requestAnimationFrame(frame); // agendado antes: um erro num quadro não mata a animação
   const dt = lastTs ? Math.max(0, Math.min(0.1, (ts - lastTs) / 1000)) : 0; // nunca negativo (ver CLAUDE.md)
   lastTs = ts;
-  if (transport.playing) {
+  const running = transport.playing && !psu.desarmada;
+  if (running) {
     const n = transport.cyclesPerFrame(); sim.run(n); compare.run(n);
     gpu.step(dt * gpuMsPerSec(transport.speedValue()));
   }
-  gpuFloor.playing = transport.playing;
+  gpuFloor.playing = running; pcFloor.playing = running;
   if (views.current === 'cpu') floor.draw();
   else if (views.current === 'gpu') gpuFloor.draw(ts);
+  else pcFloor.draw(ts);
   if (ts - lastMetrics > 120) {
-    if (views.current === 'gpu') renderGpuMetrics(gpu); else renderMetrics(sim, floor.level === 1);
+    updatePower();
+    if (views.current === 'gpu') renderGpuMetrics(gpu);
+    else if (views.current === 'pc') { renderPcMetrics(report); pcControls.sync(report); }
+    else renderMetrics(sim, floor.level === 1);
     learn.tick(); compare.render(); lastMetrics = ts;
   }
 }
