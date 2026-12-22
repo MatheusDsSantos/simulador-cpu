@@ -14,6 +14,7 @@ import type { StorageId } from './sim/engine';
 import { createLearn } from './ui/learn';
 import { createCompare } from './ui/compare';
 import { createViews, type ViewId } from './ui/views';
+import type { InspectorKind } from './ui/inspector3d';
 
 const sim = new Simulator({});
 const canvas = document.getElementById('floor') as HTMLCanvasElement;
@@ -108,9 +109,8 @@ setLevel(3); // o padrão ao abrir é o 3
 
 // inspetor 3D (Three.js), carregado só quando alguém pede
 function open3d(kind: string): void {
-  if (kind !== 'ram' && kind !== 'cpu') return;
   import('./ui/inspector3d')
-    .then(m => m.openInspector(sim, kind))
+    .then(m => { if ((m.INSPECTOR_KINDS as string[]).includes(kind)) m.openInspector({ sim, gpu, report: () => report }, kind as InspectorKind); })
     .catch(err => console.error('inspetor 3D indisponível', err));
 }
 
