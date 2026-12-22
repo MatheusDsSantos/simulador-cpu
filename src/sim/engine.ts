@@ -20,6 +20,7 @@
      em fatias de tempo (quantum). Uma troca de contexto esvazia a L1 do núcleo. */
 
 import { WORKLOADS, type Workload, type WorkloadId } from './workloads';
+import type { StorageId } from './storage';
 
 export type Level = 'L1' | 'L2' | 'L3' | 'RAM' | 'SSD';
 export const LEVELS: readonly Level[] = ['L1', 'L2', 'L3', 'RAM', 'SSD'];
@@ -102,6 +103,10 @@ export interface Config {
   prefetch: boolean;
   prefetchDepth: number;
   pageLines: number;
+  /** tipo de armazenamento no nível "SSD"; a latência vem de ssdNs (ver storage.ts) */
+  storage: StorageId;
+  /** HD: latência (ns) de ler a página seguinte, sem busca */
+  hddSeqNs: number;
   workload: WorkloadId;
   seed: number;
   // ---- extensões (§9) ----
@@ -134,6 +139,8 @@ export interface Bucket {
   iaccesses: number;
   /** trocas de contexto (escalonador) */
   switches: number;
+  /** buscas do HD (leituras do disco que precisaram mover a cabeça) */
+  seeks: number;
 }
 
 export interface Particle {
@@ -162,6 +169,8 @@ export interface Metrics {
   l1iHitRate: number;
   /** trocas de contexto na janela recente */
   switches: number;
+  /** buscas do HD na janela recente */
+  seeks: number;
   window: Bucket;
   totals: Bucket;
   latencies: Record<Level, number>;
@@ -255,6 +264,8 @@ export const DEFAULT_CONFIG: Config = {
   prefetch: true,
   prefetchDepth: 4,
   pageLines: 64,
+  storage: 'nvme',
+  hddSeqNs: 1500,
   workload: 'sequencial',
   seed: 7,
   pipeline: false,
@@ -275,7 +286,7 @@ function blank(): Bucket {
     cycles: 0, instr: 0, busy: 0, wait: 0, idle: 0,
     hits: { L1: 0, L2: 0, L3: 0, RAM: 0, SSD: 0 }, accesses: 0,
     ihits: { L1: 0, L2: 0, L3: 0, RAM: 0, SSD: 0 }, iaccesses: 0,
-    switches: 0,
+    switches: 0, seeks: 0,
   };
 }
 
@@ -292,6 +303,12 @@ export class Simulator {
   tasks: Task[] = [];
   /** tarefas prontas esperando uma thread de hardware (só com o escalonador) */
   runQueue: Task[] = [];
+  /** HD: última página lida do disco (a cabeça está parada sobre ela) */
+  lastDiskPage = -Infinity;
+  /** HD: a última leitura do disco foi a página seguinte (sem busca)? */
+  lastStorageSeq = false;
+  /** ciclo da última busca do HD (a planta mexe o braço) */
+  lastSeekAt = -Infinity;
   private rng: Rng = mulberry32(0);
   private buckets: Bucket[] = [];
   private current: Bucket = blank();
@@ -310,6 +327,7 @@ export class Simulator {
   reset(): void {
     const c = this.config;
     this.cycle = 0;
+    this.lastDiskPage = -Infinity; this.lastStorageSeq = false; this.lastSeekAt = -Infinity;
     this.rng = mulberry32(c.seed);
     this.l3 = new LRU(c.l3Lines);
     this.ram = new LRU(c.ramLines);
@@ -373,6 +391,13 @@ export class Simulator {
     return { L1: l1, L2: l2, L3: l3, RAM: ram, SSD: ssd }[level];
   }
 
+  /** latência do acesso que acabou de ser feito: igual a latencyFor, exceto a leitura sequencial do HD */
+  latencyOf(level: Level): number {
+    const c = this.config;
+    if (level === 'SSD' && c.storage === 'hdd' && this.lastStorageSeq) return this.latencyFor('RAM') + Math.round(c.hddSeqNs * c.clockGHz);
+    return this.latencyFor(level);
+  }
+
   latencies(): Record<Level, number> {
     return { L1: this.latencyFor('L1'), L2: this.latencyFor('L2'), L3: this.latencyFor('L3'), RAM: this.latencyFor('RAM'), SSD: this.latencyFor('SSD') };
   }
@@ -389,6 +414,12 @@ export class Simulator {
       level = 'SSD';
       // o SSD entrega uma página inteira para a RAM, não uma linha só
       const page = addr - (addr % this.config.pageLines);
+      if (this.config.storage === 'hdd') {
+        // a cabeça está sobre a última página lida: a seguinte passa embaixo dela sem busca
+        this.lastStorageSeq = page === this.lastDiskPage + this.config.pageLines;
+        if (!this.lastStorageSeq) { this.current.seeks++; this.lastSeekAt = this.cycle; }
+        this.lastDiskPage = page;
+      }
       for (let k = 0; k < this.config.pageLines; k++) this.ram.insert(page + k);
       this.ram.touch(addr); this.l3.insert(addr); core.l2.insert(addr); l1.insert(addr);
     }
@@ -415,7 +446,7 @@ export class Simulator {
     const ins = (th.task as Task).next();
     if (ins.type === 'compute') { th.state = 'compute'; th.remaining = ins.cycles; return; }
     const level = this.access(core, ins.addr);
-    const lat = this.latencyFor(level);
+    const lat = this.latencyOf(level);
     th.lastLevel = level; th.lastAddr = ins.addr;
     // Acerto na L1: o pipeline continua fluindo, o núcleo segue "trabalhando" (conta como ocupado).
     // Qualquer nível abaixo: a thread para e espera o dado chegar (stall).
@@ -473,7 +504,7 @@ export class Simulator {
         th.pipe[MEM] = s; th.pipe[EX] = null;
         if (s.ins.type === 'load') {
           const level = this.access(core, s.ins.addr);
-          const lat = this.latencyFor(level);
+          const lat = this.latencyOf(level);
           s.level = level; s.left = lat;
           th.lastLevel = level; th.lastAddr = s.ins.addr;
           cur.hits[level]++; cur.accesses++;
@@ -497,7 +528,7 @@ export class Simulator {
         const ins = th.task.next();
         const level = this.access(core, ins.pc, core.l1i);
         cur.ihits[level]++; cur.iaccesses++;
-        const lat = level === 'L1' ? 0 : this.latencyFor(level);
+        const lat = level === 'L1' ? 0 : this.latencyOf(level);
         if (lat > 0) this.pushParticle(core, th, level, ins.pc, lat, 'instr');
         p[IF] = { ins, left: lat, level, progressAt: cyc };
       }
@@ -546,7 +577,7 @@ export class Simulator {
   private accumulate(b: Bucket): void {
     const t = this.totals;
     t.cycles += b.cycles; t.instr += b.instr; t.busy += b.busy; t.wait += b.wait; t.idle += b.idle;
-    t.accesses += b.accesses; t.iaccesses += b.iaccesses; t.switches += b.switches;
+    t.accesses += b.accesses; t.iaccesses += b.iaccesses; t.switches += b.switches; t.seeks += b.seeks;
     for (const l of LEVELS) { t.hits[l] += b.hits[l]; t.ihits[l] += b.ihits[l]; }
   }
 
@@ -555,7 +586,7 @@ export class Simulator {
     const w = blank();
     for (const b of [...this.buckets, this.current]) {
       w.cycles += b.cycles; w.instr += b.instr; w.busy += b.busy; w.wait += b.wait; w.idle += b.idle;
-      w.accesses += b.accesses; w.iaccesses += b.iaccesses; w.switches += b.switches;
+      w.accesses += b.accesses; w.iaccesses += b.iaccesses; w.switches += b.switches; w.seeks += b.seeks;
       for (const l of LEVELS) { w.hits[l] += b.hits[l]; w.ihits[l] += b.ihits[l]; }
     }
     const c = this.config, coreCycles = Math.max(1, w.cycles * c.cores);
@@ -572,6 +603,7 @@ export class Simulator {
       hitRate,
       l1iHitRate: w.iaccesses ? w.ihits.L1 / w.iaccesses : 0,
       switches: w.switches,
+      seeks: w.seeks,
       window: w, totals: this.totals,
       latencies: this.latencies(),
     };
@@ -582,3 +614,4 @@ export class Simulator {
 }
 
 export { WORKLOADS, WORKLOAD_IDS, type Workload, type WorkloadId } from './workloads';
+export { STORAGE, STORAGE_IDS, type StorageId, type StorageType } from './storage';

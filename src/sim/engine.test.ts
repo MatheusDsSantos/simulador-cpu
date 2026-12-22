@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 import { Simulator, LRU, LEVELS, type ConfigPatch, type Metrics } from './engine';
+import { STORAGE, type StorageId } from './storage';
 
 const N = 60_000;
 const BASE: ConfigPatch = {
@@ -284,5 +285,43 @@ describe('escalonador do SO (§9.3)', () => {
     for (const t of s.tasks) expect(t.instr).toBeGreaterThan(0);
     const m = s.metrics();
     expect(m.utilization + m.waitFraction + m.idleFraction).toBeCloseTo(1, 9);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Armazenamento escolhível: SSD NVMe (padrão), SSD SATA, HD
+// ---------------------------------------------------------------------------
+describe('armazenamento (NVMe, SATA, HD)', () => {
+  const LONG = 600_000;
+  const withStorage = (id: StorageId, cfg: ConfigPatch): ConfigPatch => ({ ...cfg, storage: id, ssdNs: STORAGE[id].ssdNs });
+
+  it('NVMe é o padrão e mantém a latência de hoje', () => {
+    const s = new Simulator(BASE);
+    expect(s.config.storage).toBe('nvme');
+    expect(STORAGE.nvme.ssdNs).toBe(1000);
+    expect(s.latencyFor('SSD')).toBe(56 + 80 * 3 + 1000 * 3);
+  });
+  it('arquivos pequenos, 1 núcleo: NVMe > SATA > HD, e NVMe rende ≥ 3× o HD', () => {
+    const cfg: ConfigPatch = { workload: 'arquivos', ramLines: 1024 };
+    const nvme = metricsAfter(withStorage('nvme', cfg), LONG).instrPerUs;
+    const sata = metricsAfter(withStorage('sata', cfg), LONG).instrPerUs;
+    const hdd = metricsAfter(withStorage('hdd', cfg), LONG).instrPerUs;
+    expect(nvme).toBeGreaterThan(sata);
+    expect(sata).toBeGreaterThan(hdd);
+    expect(nvme).toBeGreaterThanOrEqual(3 * hdd);
+  });
+  it('carregar, 1 núcleo, HD: ≥ 80% das leituras do disco são sequenciais (sem busca)', () => {
+    const m = metricsAfter(withStorage('hdd', { workload: 'carregar', ramLines: 1024 }), LONG);
+    expect(m.totals.hits.SSD).toBeGreaterThan(10);
+    expect(m.totals.seeks / m.totals.hits.SSD).toBeLessThanOrEqual(0.2);
+  });
+  it('carregar, HD: com 2 núcleos as tarefas disputam a cabeça e há mais buscas por leitura', () => {
+    const one = metricsAfter(withStorage('hdd', { workload: 'carregar', ramLines: 1024, cores: 1 }), LONG);
+    const two = metricsAfter(withStorage('hdd', { workload: 'carregar', ramLines: 1024, cores: 2 }), LONG);
+    expect(two.totals.seeks / two.totals.hits.SSD).toBeGreaterThan(2 * (one.totals.seeks / one.totals.hits.SSD));
+  });
+  it('sem HD não há buscas', () => {
+    expect(metricsAfter(withStorage('sata', { workload: 'carregar', ramLines: 1024 }), LONG).totals.seeks).toBe(0);
+    expect(metricsAfter({ workload: 'carregar', ramLines: 1024 }).seeks).toBe(0);
   });
 });

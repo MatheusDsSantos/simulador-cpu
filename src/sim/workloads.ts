@@ -22,7 +22,7 @@ export interface Workload {
   desc: string;
 }
 
-export type WorkloadId = 'calculo' | 'sequencial' | 'aleatorio' | 'servidor' | 'serial' | 'carregar';
+export type WorkloadId = 'calculo' | 'sequencial' | 'aleatorio' | 'servidor' | 'serial' | 'carregar' | 'arquivos';
 
 export const WORKLOADS: Record<WorkloadId, Workload> = {
   calculo: {
@@ -60,6 +60,12 @@ export const WORKLOADS: Record<WorkloadId, Workload> = {
     compute: [1, 2], parallel: true, cold: true,
     codeLines: 6,
     desc: 'Os dados não cabem na RAM: o processador fica esperando o SSD. Aumente a RAM e veja o SSD sumir.',
+  },
+  arquivos: {
+    nome: 'Abrir muitos arquivos pequenos', memRatio: 0.6, workingSet: 3000, pattern: 'rand',
+    compute: [1, 2], parallel: true, cold: true,
+    codeLines: 10,
+    desc: 'Lê pedaços espalhados pelo disco (ex.: abrir um projeto com milhares de arquivos). Num HD cada leitura move a cabeça; num SSD não há o que mover.',
   },
 };
 
