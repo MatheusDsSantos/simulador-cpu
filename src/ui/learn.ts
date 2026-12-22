@@ -1,10 +1,10 @@
 /* learn.ts — painel "Peça selecionada" (BRIEF §7) e lições guiadas (§8). */
 import { WORKLOADS, STAGES, STAGE_NAMES, type Simulator, type ConfigPatch, type Level } from '../sim/engine';
 import { CONTENT, type ComponentKind } from '../content/components';
-import { LESSONS } from '../content/lessons';
+import { LESSONS, stepState, type LessonView } from '../content/lessons';
 import { fmtBytes, type DetailLevel } from './floorplan';
 import { STORAGE } from '../sim/storage';
-import { MEM_TYPES, GPU_WORKLOADS, PCIE_LANE_GBS, CORES_PER_SM, type GpuSim } from '../sim/gpu';
+import { MEM_TYPES, GPU_WORKLOADS, PCIE_LANE_GBS, CORES_PER_SM, DEFAULT_GPU, type GpuSim, type GpuConfig } from '../sim/gpu';
 import { eficiencia, cableWatts, type PowerReport } from '../sim/power';
 
 /** chaves da prancha que falam de uma peça com outro nome */
@@ -102,6 +102,12 @@ export interface LearnDeps {
   /** a placa de vídeo e o relatório de energia, para o "na simulação agora" das peças novas */
   gpu: GpuSim;
   report(): PowerReport;
+  /** troca a prancha visível (a lição acontece na prancha dela) */
+  setView(v: LessonView): void;
+  /** reconfigura a placa de vídeo */
+  applyGpu(p: Partial<GpuConfig>): void;
+  /** troca a capacidade da fonte */
+  setPsu(watts: number): void;
 }
 
 export function createLearn(sim: Simulator, deps: LearnDeps): LearnPanel {
@@ -273,16 +279,20 @@ export function createLearn(sim: Simulator, deps: LearnDeps): LearnPanel {
     if (!lesson) {
       const hint = el('p', 'hint', 'Cada lição configura o simulador e diz o que observar. Você pode sair e mexer livremente a qualquer momento.');
       hint.style.marginBottom = '10px';
-      const cards = LESSONS.map((l, i) => {
+      const items: HTMLElement[] = [];
+      let group = '';
+      LESSONS.forEach((l, i) => {
+        if (l.grupo !== group) { group = l.grupo; items.push(el('h3', 'lesson-group', group)); }
         const card = el('div', 'lesson');
         card.setAttribute('role', 'button'); card.tabIndex = 0;
-        card.append(el('span', 'num', String(i + 1)), el('span', 't', l.titulo), el('div', 'sub', `${l.resumo} Nível ${l.nivel}.`));
+        const where = l.view === 'cpu' ? `Nível ${l.nivel}.` : l.view === 'gpu' ? 'Prancha 3.' : 'Prancha 1.';
+        card.append(el('span', 'num', String(i + 1)), el('span', 't', l.titulo), el('div', 'sub', `${l.resumo} ${where}`));
         const go = () => startLesson(i);
         card.addEventListener('click', go);
         card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
-        return card;
+        items.push(card);
       });
-      box.replaceChildren(hint, ...cards);
+      box.replaceChildren(hint, ...items);
       return;
     }
     const s = lesson.passos[stepIdx];
@@ -304,11 +314,18 @@ export function createLearn(sim: Simulator, deps: LearnDeps): LearnPanel {
   function gotoStep(i: number): void {
     if (!lesson) return;
     stepIdx = i;
-    // aplica a configuração acumulada até este passo (os passos são "patches")
-    const cfg: ConfigPatch = {};
-    for (let k = 0; k <= i; k++) Object.assign(cfg, lesson.passos[k].config);
-    deps.setLevel(lesson.nivel);
-    deps.apply(cfg);
+    // aplica o estado acumulado até este passo (os passos são "patches"), na prancha da lição
+    const st = stepState(lesson, i);
+    deps.setView(lesson.view);
+    if (lesson.nivel) deps.setLevel(lesson.nivel);
+    if (lesson.passos.some(p => p.config)) {
+      // nas lições da CPU, cada passo recomeça a contagem; nas outras, só se a CPU mudou de fato
+      const c = sim.config as unknown as Record<string, unknown>;
+      const changed = (Object.keys(st.config) as Array<keyof ConfigPatch>).some(k => c[k] !== st.config[k]);
+      if (lesson.view === 'cpu' || changed) deps.apply(st.config);
+    }
+    if (lesson.passos.some(p => p.gpu)) deps.applyGpu({ ...DEFAULT_GPU, ...st.gpu });
+    if (st.psu != null) deps.setPsu(st.psu);
     const speed = lesson.passos[i].speed;
     if (speed != null) deps.setSpeed(speed);
     deps.setPlaying(true);

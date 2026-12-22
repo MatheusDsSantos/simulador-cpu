@@ -62,7 +62,8 @@ export function renderMetrics(sim: Simulator, collapseCaches = false): void {
   if (c.pipeline) extra.push(`instruções: ${pct(m.l1iHitRate)} vindas da L1i`);
   if (c.scheduler) extra.push(`trocas de contexto na janela: ${m.switches}`);
   const ex = $('extra');
-  if (c.storage === 'hdd') extra.push(`buscas do HD na janela: ${m.seeks} (cada uma move a cabeça de leitura)`);
+  // contadas desde o início: uma busca dura mais que a janela recente inteira
+  if (c.storage === 'hdd') extra.push(`buscas do HD desde o início: ${m.totals.seeks} em ${m.totals.hits.SSD} leituras do disco (cada busca move a cabeça de leitura)`);
   ex.textContent = extra.join('; ');
   ex.hidden = extra.length === 0;
   const st = STORAGE[c.storage].curto;

@@ -4,6 +4,8 @@ import { Simulator, type ConfigPatch } from './engine';
 import { GpuSim, GPU_PRESETS, type GpuConfig } from './gpu';
 import { STORAGE } from './storage';
 import { cpuWatts, gpuWatts, gpuMaxWatts, eficiencia, powerReport, Psu, conectoresGpu, cableWatts } from './power';
+import { LESSONS, stepState } from '../content/lessons';
+import { DEFAULT_GPU } from './gpu';
 
 const preset = (id: string): Partial<GpuConfig> => GPU_PRESETS.find(x => x.id === id)!.config;
 function cpuAfter(cfg: ConfigPatch, n = 60_000): Simulator {
@@ -115,5 +117,37 @@ describe('cabos da fonte', () => {
     const big = powerReport(sim, g, 1200);
     const w = cableWatts(big, 'nvme');
     expect(w.pcie).toBeCloseTo(big.partes.gpu - 66, 6);
+  });
+});
+
+/* ---------- lição "A fonte aguenta?" ---------- */
+describe('lição "A fonte aguenta?"', () => {
+  const l = LESSONS.find(x => x.titulo === 'A fonte aguenta?');
+  const state = (i: number) => {
+    if (!l) throw new Error('lição não existe');
+    const st = stepState(l, i);
+    const s = new Simulator(st.config); s.run(60_000);
+    const g = new GpuSim(); g.configure({ ...DEFAULT_GPU, ...st.gpu });
+    return { sim: s, r: powerReport(s, g, st.psu ?? 650) };
+  };
+  it('passo 1: RTX 4070, 4 núcleos a 3 GHz: cerca de 48 W no processador e 42% de carga numa fonte de 650 W', () => {
+    const { r } = state(0);
+    expect(r.partes.cpu).toBeCloseTo(48, 0); expect(r.carga).toBeCloseTo(0.42, 1); expect(r.estado).toBe('ok');
+  });
+  it('passo 2: a 5 GHz o desempenho sobe ~67% e o consumo do processador mais que dobra', () => {
+    const a = state(0), b = state(1);
+    expect(b.sim.metrics().instrPerUs / a.sim.metrics().instrPerUs).toBeCloseTo(5 / 3, 1);
+    expect(b.r.partes.cpu / a.r.partes.cpu).toBeGreaterThan(2);
+  });
+  it('passo 3: RTX 4090 com 650 W: a média cabe (~89%), os picos não: aviso de limite', () => {
+    const { r } = state(2);
+    expect(r.carga).toBeCloseTo(0.89, 1); expect(r.estado).toBe('pico');
+  });
+  it('passo 4: com 550 W, desarma', () => { expect(state(3).r.estado).toBe('desarmou'); });
+  it('passo 5: com 850 W funciona, ~68% de carga', () => { const { r } = state(4); expect(r.estado).toBe('ok'); expect(r.carga).toBeCloseTo(0.68, 1); });
+  it('passo 6: com 1.200 W a tomada economiza menos de 10 W em relação à de 850 W', () => {
+    const a = state(4).r, b = state(5).r;
+    expect(a.tomada - b.tomada).toBeGreaterThan(0);
+    expect(a.tomada - b.tomada).toBeLessThan(10);
   });
 });

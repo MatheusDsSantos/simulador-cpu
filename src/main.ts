@@ -133,6 +133,9 @@ const learn = createLearn(sim, {
   open3d,
   gpu,
   report: () => report,
+  setView: v => views.set(v),
+  applyGpu,
+  setPsu,
 });
 
 // clique / hover na planta

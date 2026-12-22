@@ -100,7 +100,7 @@ export interface GpuConfig {
   /** largura do barramento de memória, bits */
   busBits: number;
   /** capacidade de cada chip, GB */
-  chipGB: 0.5 | 1 | 2;
+  chipGB: 0.5 | 1 | 2 | 4;
   /** geração e lanes do PCIe da placa */
   pcieGen: PcieGen;
   pcieLanes: PcieLanes;

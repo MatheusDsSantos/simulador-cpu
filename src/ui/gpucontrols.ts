@@ -30,7 +30,7 @@ export function createGpuControls(gpu: GpuSim, apply: (p: Partial<GpuConfig>) =>
   fill(cores, CUDA_OPTIONS.map(n => [String(n), num(n)]));
   fill(mem, MEM_TYPE_IDS.map(k => [k, MEM_TYPES[k].nome]));
   fill(bus, BUS_OPTIONS.map(n => [String(n), n + ' bits']));
-  fill(chip, [['0.5', '0,5 GB'], ['1', '1 GB'], ['2', '2 GB']]);
+  fill(chip, [['0.5', '0,5 GB'], ['1', '1 GB'], ['2', '2 GB'], ['4', '4 GB (dois chips por canal)']]);
   fill(gen, [['3', 'PCIe 3.0'], ['4', 'PCIe 4.0'], ['5', 'PCIe 5.0']]);
   fill(lanes, [['4', '×4'], ['8', '×8'], ['16', '×16']]);
   fill(slot, [['3', 'PCIe 3.0'], ['4', 'PCIe 4.0'], ['5', 'PCIe 5.0']]);
@@ -64,7 +64,7 @@ export function createGpuControls(gpu: GpuSim, apply: (p: Partial<GpuConfig>) =>
   clock.addEventListener('change', () => apply({ clockGHz: +clock.value }));
   mem.addEventListener('change', () => apply({ memType: mem.value as MemType, gbps: undefined }));
   bus.addEventListener('change', () => apply({ busBits: +bus.value }));
-  chip.addEventListener('change', () => apply({ chipGB: +chip.value as 0.5 | 1 | 2 }));
+  chip.addEventListener('change', () => apply({ chipGB: +chip.value as GpuConfig['chipGB'] }));
   gen.addEventListener('change', () => apply({ pcieGen: +gen.value as PcieGen }));
   lanes.addEventListener('change', () => apply({ pcieLanes: +lanes.value as PcieLanes }));
   slot.addEventListener('change', () => apply({ slotGen: +slot.value as PcieGen }));

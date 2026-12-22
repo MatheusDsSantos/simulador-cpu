@@ -1,6 +1,7 @@
 /* gpu.test.ts — efeitos didáticos da placa de vídeo. Se um destes quebrar, uma lição deixou de funcionar. */
 import { describe, it, expect } from 'vitest';
 import { GpuSim, deriveGpu, DEFAULT_GPU, GPU_PRESETS, type GpuConfig } from './gpu';
+import { LESSONS, stepState } from '../content/lessons';
 
 const d = (p: Partial<GpuConfig>) => deriveGpu({ ...DEFAULT_GPU, ...p });
 const gain = (a: number, b: number) => b / a - 1;
@@ -111,5 +112,106 @@ describe('simulação no tempo', () => {
     expect(s.units).toBe(0);
     expect(s.timeMs).toBe(0);
     expect(s.config.busBits).toBe(128);
+  });
+});
+
+describe('chips em dupla (clamshell)', () => {
+  it('chips de 4 GB (dois de 2 GB no mesmo canal) dobram a VRAM sem mudar a banda', () => {
+    const a = d({ ...preset('rtx4060'), chipGB: 2 }), b = d({ ...preset('rtx4060'), chipGB: 4 });
+    expect(a.vramGB).toBe(8);
+    expect(b.vramGB).toBe(16);
+    expect(b.memGBs).toBe(a.memGBs);
+    expect(b.chips).toBe(a.chips);
+  });
+});
+
+/* ---------- lições da placa de vídeo: cada afirmação numérica do texto ---------- */
+const lesson = (t: string) => { const l = LESSONS.find(x => x.titulo === t); if (!l) throw new Error('lição não existe: ' + t); return l; };
+const at = (t: string, i: number) => deriveGpu({ ...DEFAULT_GPU, ...stepState(lesson(t), i).gpu });
+
+describe('lição "CUDA cores e clock"', () => {
+  const T = 'CUDA cores e clock';
+  it('passo 1: renderização com 3.072 cores fica em cerca de 15 amostras/s, presa no cálculo', () => {
+    expect(at(T, 0).porSegundo).toBeCloseTo(15.3, 0);
+    expect(at(T, 0).gargalo).toBe('calculo');
+  });
+  it('passo 2: 5.888 cores (1,9×) dão 1,9× as amostras', () => {
+    expect(at(T, 1).porSegundo / at(T, 0).porSegundo).toBeCloseTo(5888 / 3072, 2);
+  });
+  it('passo 3: clock de 2,5 para 3,0 GHz dá +20%', () => {
+    expect(gain(at(T, 1).porSegundo, at(T, 2).porSegundo)).toBeCloseTo(0.2, 2);
+  });
+  it('passo 4: na IA de texto o gargalo é a memória, cerca de 129 tokens/s', () => {
+    expect(at(T, 3).gargalo).toBe('memoria');
+    expect(at(T, 3).porSegundo).toBeCloseTo(129.2, 0);
+  });
+  it('passo 5: metade dos cores e clock menor não mudam os tokens/s', () => {
+    expect(at(T, 4).porSegundo).toBeCloseTo(at(T, 3).porSegundo, 6);
+  });
+});
+
+describe('lição "O que significa 192 bits"', () => {
+  const T = 'O que significa "192 bits"';
+  it('passo 1: 192 bits = 6 chips, 504 GB/s, cerca de 129 tokens/s', () => {
+    expect(at(T, 0).chips).toBe(6); expect(at(T, 0).memGBs).toBeCloseTo(504, 0); expect(at(T, 0).porSegundo).toBeCloseTo(129.2, 0);
+  });
+  it('passo 2: 128 bits = 4 chips, 336 GB/s, tokens/s caem 1/3, VRAM 8 GB', () => {
+    const a = at(T, 0), b = at(T, 1);
+    expect(b.chips).toBe(4); expect(b.memGBs).toBeCloseTo(336, 0); expect(b.vramGB).toBe(8);
+    expect(b.porSegundo / a.porSegundo).toBeCloseTo(128 / 192, 2);
+  });
+  it('passo 3: 256 bits = 8 chips, 672 GB/s, cerca de 172 tokens/s', () => {
+    const c = at(T, 2);
+    expect(c.chips).toBe(8); expect(c.memGBs).toBeCloseTo(672, 0); expect(c.porSegundo).toBeCloseTo(172.3, 0);
+  });
+});
+
+describe('lição "GDDR ou DDR"', () => {
+  const T = 'GDDR ou DDR';
+  it('passo 1: GDDR6X, 504 GB/s, cerca de 196 fps', () => { expect(at(T, 0).memGBs).toBeCloseTo(504, 0); expect(at(T, 0).porSegundo).toBeCloseTo(196, -1); });
+  it('passo 2: DDR5 no mesmo barramento: 12 chips de 16 bits, cerca de 154 GB/s e 70 fps, presa na memória', () => {
+    const b = at(T, 1);
+    expect(b.chips).toBe(12); expect(b.memGBs).toBeCloseTo(153.6, 0); expect(b.porSegundo).toBeCloseTo(69.8, 0); expect(b.gargalo).toBe('memoria');
+  });
+  it('passo 3: DDR4, cerca de 77 GB/s e 35 fps (metade da DDR5)', () => {
+    const c = at(T, 2);
+    expect(c.memGBs).toBeCloseTo(76.8, 0); expect(c.porSegundo).toBeCloseTo(34.9, 0);
+  });
+  it('a GT 1030 DDR4 tem cerca de um terço da banda da GDDR5', () => {
+    expect(d(preset('gt1030ddr4')).memGBs / d(preset('gt1030gddr5')).memGBs).toBeCloseTo(0.35, 1);
+  });
+});
+
+describe('lição "PCIe ×8 ou ×16"', () => {
+  const T = 'PCIe ×8 ou ×16';
+  it('passos 1 e 2: no jogo em 1080p, ×16 e ×8 dão o mesmo fps; a estrada vai de 25% para 50% ocupada', () => {
+    expect(at(T, 1).porSegundo).toBe(at(T, 0).porSegundo);
+    expect(at(T, 0).occ.pcie).toBeCloseTo(0.25, 1);
+    expect(at(T, 1).occ.pcie).toBeCloseTo(0.5, 1);
+  });
+  it('passos 3 e 4: no treino com dados da RAM, ×8 corta os lotes/s pela metade (52,5 → 26,3)', () => {
+    expect(at(T, 2).gargalo).toBe('pcie');
+    expect(at(T, 2).porSegundo).toBeCloseTo(52.5, 0);
+    expect(at(T, 3).porSegundo / at(T, 2).porSegundo).toBeCloseTo(0.5, 2);
+  });
+  it('passo 5: RTX 4060 (×8) em slot PCIe 3.0 no jogo em 1080p: os mesmos 100,8 fps', () => {
+    const s = at(T, 4);
+    expect(s.pcieGenEf).toBe(3);
+    expect(s.porSegundo).toBeCloseTo(100.8, 1);
+    expect(s.porSegundo).toBe(d({ ...preset('rtx4060'), workload: 'jogo1080' }).porSegundo);
+  });
+});
+
+describe('lição "Quando a VRAM acaba"', () => {
+  const T = 'Quando a VRAM acaba';
+  it('passo 1: RTX 4060 em 1080p cabe nos 8 GB, cerca de 101 fps', () => { expect(at(T, 0).spillGB).toBe(0); expect(at(T, 0).porSegundo).toBeCloseTo(100.8, 0); });
+  it('passo 2: em 4K faltam 2 GB, o gargalo vira o PCIe e o fps cai para cerca de 12,5', () => {
+    const b = at(T, 1);
+    expect(b.vramGB).toBe(8); expect(b.gargalo).toBe('pcie'); expect(b.porSegundo).toBeCloseTo(12.5, 0);
+  });
+  it('passo 3: com 16 GB no mesmo barramento, 4K volta a caber e sobe para cerca de 36 fps (quase 3×)', () => {
+    const c = at(T, 2);
+    expect(c.vramGB).toBe(16); expect(c.spillGB).toBe(0); expect(c.porSegundo).toBeCloseTo(36, 0);
+    expect(c.porSegundo / at(T, 1).porSegundo).toBeGreaterThan(2.8);
   });
 });
