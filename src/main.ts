@@ -6,6 +6,7 @@ import { createControls, createTransport, createLevelControl } from './ui/contro
 import { renderMetrics, resetMetricTweens } from './ui/metrics';
 import { createLearn } from './ui/learn';
 import { createCompare } from './ui/compare';
+import { createViews, type ViewId } from './ui/views';
 
 const sim = new Simulator({});
 const canvas = document.getElementById('floor') as HTMLCanvasElement;
@@ -50,6 +51,11 @@ function open3d(kind: string): void {
     .catch(err => console.error('inspetor 3D indisponível', err));
 }
 
+// pranchas (abas do topo): a que aparece recalcula o tamanho do canvas, que estava com largura 0
+const views = createViews((v: ViewId) => {
+  if (v === 'cpu') { floor.resize(); floor.layout(); }
+});
+
 const learn = createLearn(sim, {
   apply,
   setLevel,
@@ -65,6 +71,7 @@ canvas.addEventListener('click', ev => {
   const k = floor.hitTest(ev);
   if (k === 'ram3d') open3d('ram');
   else if (k === 'cpu3d') open3d('cpu');
+  else if (k === 'storage3d') open3d('storage');
   else if (k) learn.select(k);
 });
 
@@ -73,7 +80,7 @@ let lastMetrics = 0;
 function frame(ts: number): void {
   requestAnimationFrame(frame); // agendado antes: um erro num quadro não mata a animação
   if (transport.playing) { const n = transport.cyclesPerFrame(); sim.run(n); compare.run(n); }
-  floor.draw();
+  if (views.current === 'cpu') floor.draw();
   if (ts - lastMetrics > 120) { renderMetrics(sim, floor.level === 1); learn.tick(); compare.render(); lastMetrics = ts; }
 }
 renderMetrics(sim);

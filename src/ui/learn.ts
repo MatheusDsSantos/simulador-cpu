@@ -176,7 +176,7 @@ export function createLearn(sim: Simulator, deps: LearnDeps): LearnPanel {
       const cards = LESSONS.map((l, i) => {
         const card = el('div', 'lesson');
         card.setAttribute('role', 'button'); card.tabIndex = 0;
-        card.append(el('div', undefined, `${i + 1}. ${l.titulo}`), el('div', 'sub', `${l.resumo} · nível ${l.nivel}`));
+        card.append(el('span', 'num', String(i + 1)), el('span', 't', l.titulo), el('div', 'sub', `${l.resumo} Nível ${l.nivel}.`));
         const go = () => startLesson(i);
         card.addEventListener('click', go);
         card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });

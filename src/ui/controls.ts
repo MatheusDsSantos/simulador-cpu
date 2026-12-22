@@ -1,5 +1,5 @@
 /* controls.ts — painel de configuração (carga + hardware), nível de detalhe e transporte (BRIEF §6, §10). */
-import { WORKLOADS, WORKLOAD_IDS, type Simulator, type ConfigPatch, type WorkloadId } from '../sim/engine';
+import { WORKLOADS, WORKLOAD_IDS, STORAGE, STORAGE_IDS, type Simulator, type ConfigPatch, type WorkloadId, type StorageId } from '../sim/engine';
 import { fmtBytes, type DetailLevel } from './floorplan';
 
 export const SIZES = {
@@ -36,6 +36,8 @@ export function createControls(sim: Simulator, apply: (patch: ConfigPatch) => vo
     // só o número de linhas: a coluna da direita já mostra quantos bytes são
     for (const n of SIZES[k]) { const o = document.createElement('option'); o.value = String(n); o.textContent = n + ' lin.'; sel.appendChild(o); }
   }
+  const storageSel = $<HTMLSelectElement>('storage');
+  for (const k of STORAGE_IDS) { const o = document.createElement('option'); o.value = k; o.textContent = STORAGE[k].curto; storageSel.appendChild(o); }
   const quantumSel = $<HTMLSelectElement>('quantum');
   for (const q of QUANTA) { const o = document.createElement('option'); o.value = String(q); o.textContent = q.toLocaleString('pt-BR') + ' cic.'; quantumSel.appendChild(o); }
 
@@ -47,6 +49,7 @@ export function createControls(sim: Simulator, apply: (patch: ConfigPatch) => vo
     $<HTMLInputElement>('clockGHz').value = String(c.clockGHz); $('clockGHz-v').textContent = c.clockGHz.toFixed(1) + ' GHz';
     for (const k of Object.keys(SIZES) as SizeKey[]) { $<HTMLSelectElement>(k).value = String(c[k]); $(k + '-v').textContent = fmtBytes(c[k]); }
     $<HTMLInputElement>('ramNs').value = String(c.ramNs); $('ramNs-v').textContent = c.ramNs + ' ns';
+    storageSel.value = c.storage; $('storage-v').textContent = STORAGE[c.storage].realNs.replace(' com busca', '');
     $<HTMLInputElement>('prefetch').checked = c.prefetch; $('prefetch-v').textContent = c.prefetch ? 'ligado' : 'desligado';
     $<HTMLInputElement>('swThreads').value = String(c.swThreads); $('swThreads-v').textContent = String(c.swThreads);
     quantumSel.value = String(c.quantum); $('quantum-v').textContent = `${(c.quantum / (c.clockGHz * 1000)).toFixed(1)} µs`;
@@ -64,21 +67,40 @@ export function createControls(sim: Simulator, apply: (patch: ConfigPatch) => vo
   $<HTMLInputElement>('swThreads').addEventListener('change', e => apply({ swThreads: +(e.target as HTMLInputElement).value }));
   $<HTMLInputElement>('swThreads').addEventListener('input', e => { $('swThreads-v').textContent = (e.target as HTMLInputElement).value; });
   quantumSel.addEventListener('change', () => apply({ quantum: +quantumSel.value }));
+  storageSel.addEventListener('change', () => apply(storagePatch(storageSel.value as StorageId)));
 
   sync();
   return { sync };
 }
 
-/** seletor de nível de detalhe (BRIEF §10). Esconde os controles que não fazem sentido no nível. */
+/** trocar o tipo de armazenamento também troca a latência do nível (ver sim/storage.ts) */
+export function storagePatch(id: StorageId): ConfigPatch {
+  return { storage: id, ssdNs: STORAGE[id].ssdNs, hddSeqNs: STORAGE.hdd.seqNs };
+}
+
+/** seletor de nível de detalhe (BRIEF §10), um grupo de botões de rádio.
+    Esconde os controles e legendas que não fazem sentido no nível. */
 export function createLevelControl(onChange: (n: DetailLevel) => void): { set(n: DetailLevel): void } {
-  const sel = $<HTMLSelectElement>('level');
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-level-btn]')];
   function applyVisibility(n: number): void {
+    for (const b of buttons) { const on = +(b.dataset.levelBtn as string) === n; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
     document.querySelectorAll<HTMLElement>('[data-level]').forEach(el => { el.hidden = n < +(el.dataset.level as string); });
     document.querySelectorAll<HTMLElement>('[data-level-only]').forEach(el => { el.hidden = n !== +(el.dataset.levelOnly as string); });
   }
-  sel.addEventListener('change', () => { const n = +sel.value as DetailLevel; applyVisibility(n); onChange(n); });
+  const pick = (n: DetailLevel, focus = false) => {
+    applyVisibility(n); onChange(n);
+    if (focus) buttons[n - 1]?.focus();
+  };
+  for (const b of buttons) {
+    b.addEventListener('click', () => pick(+(b.dataset.levelBtn as string) as DetailLevel));
+    b.addEventListener('keydown', e => {
+      const n = +(b.dataset.levelBtn as string);
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); pick(Math.min(5, n + 1) as DetailLevel, true); }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); pick(Math.max(1, n - 1) as DetailLevel, true); }
+    });
+  }
   return {
-    set(n) { sel.value = String(n); applyVisibility(n); },
+    set(n) { applyVisibility(n); },
   };
 }
 
