@@ -86,7 +86,8 @@ export const TOUR_PIECES: Record<PieceId, TourPiece> = {
     diaADia: 'É a mesa de trabalho: o que está em cima dela você pega na hora; o que está no armário (o disco) dá trabalho buscar.',
     agora(c) {
       const m = c.sim.metrics();
-      return `${pct(m.hitRate.RAM)} dos dados que o processador pediu vieram da RAM; quase todo o resto já estava nas caches, dentro do próprio processador.`;
+      const ram = m.hitRate.RAM < 0.01 && m.hitRate.RAM > 0 ? 'menos de 1%' : pct(m.hitRate.RAM);
+      return `${ram} dos dados que o processador pediu vieram da RAM; quase todo o resto já estava nas caches, dentro do próprio processador.`;
     },
     inspector: 'ram',
     tecnica: { view: 'cpu', kind: 'ram' },

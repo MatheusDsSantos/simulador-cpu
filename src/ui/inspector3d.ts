@@ -17,8 +17,9 @@ import { buildGpu } from './three/gpu';
 import { buildHdd, buildSataSsd, buildNvme } from './three/storage';
 import { buildPsu } from './three/psu';
 
-export type InspectorKind = 'ram' | 'cpu' | 'gpu' | 'storage' | 'psu';
-export const INSPECTOR_KINDS: InspectorKind[] = ['ram', 'cpu', 'gpu', 'storage', 'psu'];
+/** 'storage' abre o disco em uso; 'nvme', 'sata' e 'hdd' abrem aquele disco (o tour mostra os três) */
+export type InspectorKind = 'ram' | 'cpu' | 'gpu' | 'storage' | 'psu' | 'nvme' | 'sata' | 'hdd';
+export const INSPECTOR_KINDS: InspectorKind[] = ['ram', 'cpu', 'gpu', 'storage', 'psu', 'nvme', 'sata', 'hdd'];
 
 export interface InspectorContext { sim: Simulator; gpu: GpuSim; report: () => PowerReport }
 
@@ -62,9 +63,10 @@ PCIe ${d.pcieGenEf}.0 ×${c.pcieLanes}: contatos com cobre só até o ×${c.pcie
 ${wl.nome}: ${n0(d.porSegundo, d.porSegundo < 100 ? 1 : 0)} ${wl.unidadeCurta} · ${n0(report().partes.gpu)} W (as ventoinhas giram conforme)`;
       },
     };
-    case 'storage': {
-      const st = sim.config.storage;
+    case 'storage': case 'nvme': case 'sata': case 'hdd': {
+      const st = kind === 'storage' ? sim.config.storage : kind;
       const live = () => {
+        if (sim.config.storage !== st) return `na simulação: este disco não está em uso; o computador lê do ${STORAGE[sim.config.storage].nome}\nde verdade: ${STORAGE[st].realNs} por leitura · até ${n0(STORAGE[st].bandaMBs)} MB/s · ${STORAGE[st].interface}`;
         const m = sim.metrics(), t = m.totals;
         const seek = st === 'hdd' ? `\nbuscas desde o início: ${t.seeks} em ${t.hits.SSD} leituras · o braço salta a cada busca` : '';
         return `na simulação: ${STORAGE[st].nome} · ${STORAGE[st].interface}\nacessos recentes que chegaram ao disco: ${Math.round(m.hitRate.SSD * 100)}%${seek}\nde verdade: ${STORAGE[st].realNs} por leitura · até ${n0(STORAGE[st].bandaMBs)} MB/s`;

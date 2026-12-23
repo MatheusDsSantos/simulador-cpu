@@ -55,6 +55,7 @@ body.mode-explorar .app { height: 100vh; min-height: 560px; grid-template-rows: 
 .explore-intro h2 { font-size: 34px; font-weight: 640; font-stretch: 118%; line-height: 1.05; letter-spacing: -0.015em; margin: 0 0 10px; }
 .explore-intro p { font-size: 16px; color: var(--graphite); line-height: 1.5; }
 .explore-intro.gone { opacity: 0; transform: translateY(-6px); }
+.explore-hint { position: absolute; left: 28px; bottom: 22px; margin: 0; font-size: 14.5px; color: var(--graphite); background: rgba(251, 252, 251, .9); padding: 6px 12px; border-radius: 3px; pointer-events: none; }
 .tour-label { position: absolute; pointer-events: none; transform: translate(-50%, calc(-100% - 14px)); background: var(--ink); color: var(--sheet); font-size: 13.5px; font-weight: 550; padding: 4px 10px; border-radius: 3px; white-space: nowrap; }
 .tour-back { position: absolute; left: 28px; top: 24px; padding: 7px 14px; border: 1px solid var(--rule-strong); background: var(--sheet); border-radius: 4px; cursor: pointer; font-size: 14px; transition: border-color .15s var(--ease); }
 .tour-back:hover { border-color: var(--ink); }

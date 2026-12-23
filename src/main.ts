@@ -15,6 +15,7 @@ import { createLearn } from './ui/learn';
 import { createCompare } from './ui/compare';
 import { createViews, type ViewId } from './ui/views';
 import { createModes, hasWebGL, type Mode } from './ui/modes';
+import { createExplore } from './ui/explore';
 import type { InspectorKind } from './ui/inspector3d';
 
 const sim = new Simulator({});
@@ -133,7 +134,7 @@ var views = createViews((v: ViewId) => {
 
 // modos do topo: Explorar em 3D é a porta de entrada; sem WebGL, abre na visualização técnica
 const LEDE: Record<Exclude<Mode, 'tecnica'>, string> = {
-  explorar: 'Um computador de verdade, por dentro. Clique no gabinete para abrir e em cada peça para saber o que ela faz.',
+  explorar: 'Um simulador do computador inteiro: processador, memória, discos, placa de vídeo e energia.',
   licoes: 'Roteiros curtos, um assunto por vez, com os números da simulação confirmando cada passo.',
 };
 const webgl = hasWebGL();
@@ -142,6 +143,7 @@ var modes = createModes(m => {
   const lede = document.getElementById('lede') as HTMLElement;
   if (m === 'tecnica') views.refresh();
   else lede.textContent = LEDE[m];
+  if (m === 'explorar') explore?.show(); else explore?.hide();
   showTripped();
 }, webgl ? 'explorar' : 'tecnica');
 if (!webgl) (document.getElementById('explore-loading') as HTMLElement).textContent = 'Este navegador não desenha 3D (WebGL desligado). A visualização técnica e as lições funcionam normalmente.';
@@ -159,6 +161,17 @@ const learn = createLearn(sim, {
   setPsu,
   setMode: m => modes.set(m),
 });
+
+// o PC em 3D: a porta de entrada
+// eslint-disable-next-line no-var
+var explore = webgl ? createExplore({
+  sim, gpu, report: () => report, off: () => psu.desarmada, psuWatts: () => psu.watts,
+  open3d,
+  toTecnica: (v, kind) => { modes.set('tecnica'); views.set(v); learn.select(kind); },
+  apply, applyGpu, setPsu,
+  setStorage: id => apply(storagePatch(id)),
+}) : null;
+if (modes.current === 'explorar') explore?.show();
 
 // clique / hover na planta
 canvas.addEventListener('mousemove', ev => { floor.hot = floor.hitTest(ev); canvas.classList.toggle('hot', !!floor.hot); });
