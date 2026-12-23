@@ -9,7 +9,7 @@ Vite + TypeScript + Canvas 2D, sem framework de UI. Three.js só nos inspetores 
 ```
 npm install
 npm run dev      # servidor de desenvolvimento em http://localhost:5173
-npm test         # 105 testes dos motores (vitest)
+npm test         # 115 testes: motores, navegação e textos do tour (vitest)
 npm run build    # tsc --noEmit + build de produção em dist/
 npm run preview  # serve o dist/ já construído
 ```
@@ -30,14 +30,20 @@ Requer Node 22 LTS ou mais novo (o Vite 8 não roda em Node 18). Ver `README.md`
 src/sim/        engine.ts (CPU, ciclo a ciclo), storage.ts (NVMe, SATA, HD),
                 gpu.ts (vazão da placa de vídeo, em ms), power.ts (watts,
                 fonte, cabos), workloads.ts, e os testes *.test.ts
-src/ui/         views.ts (as três abas), theme.ts (tokens da prancha),
+src/ui/         modes.ts (explorar · técnica · lições), explore.ts (cartão e
+                navegação do tour), tourstate.ts (mesa → gabinete → peça, puro),
+                screen.ts (o que o monitor mostra), views.ts (as três pranchas
+                dentro da técnica), theme.ts (tokens da prancha),
                 pcfloor.ts + pccontrols.ts (PC inteiro), floorplan.ts +
                 controls.ts (processador), gpufloor.ts + gpucontrols.ts
                 (placa de vídeo), particles.ts, metrics.ts, learn.ts,
                 compare.ts, inspector3d.ts (escolhe o modelo 3D)
-src/ui/three/   modal.ts (cena, picking, texto ao vivo), common.ts e um
-                arquivo por modelo: dimm, cpu, gpu, storage, psu
-src/content/    components.ts (textos das peças), ram3d, cpu3d, gpu3d,
+src/ui/three/   tour.ts (cena do modo Explorar: câmera, vidro, destaque,
+                ventoinhas, cabos, monitor), case.ts (gabinete e peças por
+                fora), modal.ts (inspetores), common.ts e um arquivo por modelo
+                de dentro: dimm, cpu, gpu, storage, psu
+src/content/    tour.ts (cartões curtos do 3D, com a linha "agora" testada),
+                components.ts (textos das peças), ram3d, cpu3d, gpu3d,
                 storage3d, psu3d (partes 3D), lessons.ts (dezesseis lições)
 src/main.ts     liga motores, pranchas, controles, métricas, painel,
                 energia e comparação
@@ -45,7 +51,8 @@ prototipo/      protótipo original em HTML/JS puro — referência, não editar
 ```
 
 Especificação das pranchas do PC e da placa de vídeo:
-`docs/superpowers/specs/2026-12-22-pc-completo-design.md`.
+`docs/superpowers/specs/2026-12-22-pc-completo-design.md`. Do modo Explorar:
+`docs/superpowers/specs/2026-12-23-explorar-3d-design.md`.
 
 ## Modelo de simulação, em uma tela
 
@@ -64,7 +71,8 @@ Níveis de detalhe: 1 núcleo e RAM · 2 mais as caches · 3 mais vários núcle
 - Paleta e tipografia do protótipo (§5 do brief). Só a planta e a faixa de métricas têm moldura; o resto se separa por espaço em branco e uma linha fina. Um fundo único agrupa o que está dentro do chip.
 - Movimento só onde carrega significado: as partículas, os números das métricas caminhando até o valor real, as barras de ocupação suavizadas, a entrada da planta depois de mudar o layout. Tudo respeita `prefers-reduced-motion`.
 - Rótulos da lateral são curtos; o contexto vem do título do grupo, e a coluna da direita mostra o valor na unidade real.
-- Três pranchas, uma por aba (PC inteiro, processador e memória, placa de vídeo), com cotas e carimbo. Tokens em `theme.ts`; fonte única Archivo.
+- Três modos no topo. **Explorar em 3D** abre primeiro: a mesa, o gabinete que se abre e um cartão curto por peça, sem números soltos na cena (números só no cartão). **Visualização técnica** tem as três pranchas (PC inteiro, processador e memória, placa de vídeo), com cotas e carimbo. **Lições** é uma tela própria; começar uma lição leva à técnica, com os passos na lateral. Tokens em `theme.ts`; fonte única Archivo.
+- No 3D o computador está sempre ligado e a placa de vídeo anda em tempo real; o Pausar, a câmera lenta e os atalhos de teclado são da visualização técnica.
 - Os inspetores 3D vivem em modais, fora da planta. A planta continua sendo geometria desenhada, nunca imagem.
 
 ## Armadilhas já pagas
@@ -77,8 +85,10 @@ Níveis de detalhe: 1 núcleo e RAM · 2 mais as caches · 3 mais vários núcle
 - A janela das métricas da CPU é de uns 20 mil ciclos, mas uma busca do HD dura uns 120 mil. Afirmações sobre o HD (lição, painel) usam totais desde o início, não a janela.
 - O picking dos modelos 3D é recursivo e sobe até o primeiro pai com `userData.part`; um material compartilhado entre partes faz uma seleção acender a outra (o cubo da ventoinha já teve esse bug).
 - Ids de elementos repetidos entre as pranchas quebram em silêncio: o controle preenche o primeiro que achar. Já aconteceu com `g-mem`; o cartão de métrica virou `g-band`.
+- Trocar `transparent` de um material do Three.js em tempo de execução exige `needsUpdate = true` (o shader muda); sem isso o cooler não fica translúcido.
+- O tour não desenha enquanto um inspetor está aberto por cima, nem fora do modo Explorar: são dois contextos WebGL.
 - Lições de outras pranchas só aplicam a configuração da CPU se ela mudou; reaplicar zera as métricas e a lição da fonte desarmava pelo pico em vez da média.
 
 ## Testes de navegador
 
-Os testes de interface não moram no repositório: são scripts Playwright criados na pasta temporária da sessão, apontando para o Edge já instalado. Rodam contra `npm run dev`. Se precisar recriá-los, o que eles cobrem é: abrir em menos de dois segundos, clicar em cada bloco e conferir os sete itens do painel, percorrer as lições conferindo que os números batem com o texto, trocar os cinco níveis, medir os quadros por segundo com quatro núcleos e SMT, os atalhos de teclado, o empilhamento abaixo de 1100 px, as três pranchas (clique em cada peça, fonte desarmando e religando) e os cinco inspetores 3D.
+Os testes de interface não moram no repositório: são scripts Playwright criados na pasta temporária da sessão, apontando para o Edge já instalado. Rodam contra `npm run dev`. Se precisar recriá-los, o que eles cobrem é: abrir em menos de dois segundos, clicar em cada bloco e conferir os sete itens do painel, percorrer as lições conferindo que os números batem com o texto, trocar os cinco níveis, medir os quadros por segundo com quatro núcleos e SMT, os atalhos de teclado, o empilhamento abaixo de 1100 px, as três pranchas (clique em cada peça, fonte desarmando e religando), os inspetores 3D e o tour (cada peça em foco, cartão → inspetor, cartão → técnica, Esc, fps na mesa e aberto, 1000 e 700 px). Os scripts começam clicando em `#mode-tecnica`; o tour é guiado por `window.__tour.dispatch`, que só existe no servidor de desenvolvimento.

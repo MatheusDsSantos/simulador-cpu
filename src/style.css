@@ -12,28 +12,80 @@
   --ease: cubic-bezier(.2, .8, .2, 1);
 }
 * { box-sizing: border-box; }
-[hidden], .view-off { display: none !important; }
+[hidden], .view-off, .mode-off { display: none !important; }
 html, body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font); font-size: 14.5px; line-height: 1.5; font-variant-numeric: tabular-nums; }
 button, select, input { font: inherit; color: inherit; }
 p { margin: 0 0 10px; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 .app { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto 1fr; min-height: 100vh; }
+/* fora da visualização técnica não há lateral: o 3D e as lições ocupam a largura toda */
+body:not(.mode-tecnica) .app { grid-template-columns: minmax(0, 1fr); }
+.explore, .licoes { grid-column: 1 / -1; min-width: 0; }
 
-/* ---------- cabeçalho: letreiro da prancha + as três abas ---------- */
+/* ---------- cabeçalho: letreiro + os três modos ---------- */
 .masthead { grid-column: 1 / -1; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 18px 24px 0; border-bottom: 1.5px solid var(--ink); background: var(--sheet); flex-wrap: wrap; }
 .title { padding-bottom: 12px; min-width: 0; }
 h1 { font-size: 26px; font-weight: 640; font-stretch: 125%; letter-spacing: -0.01em; line-height: 1.05; margin: 0; }
 .lede { color: var(--graphite); margin: 5px 0 0; max-width: 72ch; font-size: 14px; }
-.views { display: flex; gap: 2px; }
-.views button { position: relative; display: flex; align-items: baseline; gap: 8px; padding: 10px 16px 11px; border: 1.5px solid transparent; border-bottom: 0; background: none; cursor: pointer; color: var(--graphite); font-weight: 500; font-stretch: 92%; font-size: 15px; border-radius: 4px 4px 0 0; transition: color .15s var(--ease), background .15s var(--ease); }
+.modes { display: flex; gap: 2px; }
+.modes button { position: relative; padding: 10px 16px 11px; border: 1.5px solid transparent; border-bottom: 0; background: none; cursor: pointer; color: var(--graphite); font-weight: 500; font-stretch: 92%; font-size: 15px; border-radius: 4px 4px 0 0; transition: color .15s var(--ease), background .15s var(--ease); }
+.modes button:hover { color: var(--ink); background: var(--wash); }
+.modes button[aria-selected=true] { color: var(--ink); background: var(--paper); border-color: var(--ink); margin-bottom: -1.5px; padding-bottom: 12.5px; }
+
+/* as três pranchas, dentro da visualização técnica: um seletor segmentado */
+.views { display: flex; align-items: center; flex-wrap: wrap; }
+.views button { display: flex; align-items: baseline; gap: 7px; padding: 6px 14px; border: 1px solid var(--rule-strong); background: var(--sheet); cursor: pointer; color: var(--graphite); font-size: 14px; margin-left: -1px; transition: background .15s var(--ease), color .15s var(--ease); }
+.views button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+.views button:last-child { border-radius: 0 4px 4px 0; }
 .views button .n { font-size: 12px; font-weight: 600; color: var(--rule-strong); }
-.views button:hover { color: var(--ink); background: var(--wash); }
-.views button[aria-selected=true] { color: var(--ink); background: var(--paper); border-color: var(--ink); margin-bottom: -1.5px; padding-bottom: 12.5px; }
-.views button[aria-selected=true] .n { color: var(--ink); }
+.views button:hover { background: var(--wash); color: var(--ink); }
+.views button[aria-selected=true] { background: var(--ink); color: var(--sheet); border-color: var(--ink); position: relative; z-index: 1; }
+.views button[aria-selected=true] .n { color: #c9d3d6; }
+
+/* ---------- explorar em 3D ---------- */
+/* no 3D a página não rola: o palco ocupa exatamente o que sobra abaixo do cabeçalho */
+body.mode-explorar .app { height: 100vh; min-height: 560px; grid-template-rows: auto minmax(0, 1fr); }
+.explore { display: flex; }
+.explore-stage { position: relative; flex: 1; min-height: 460px; overflow: hidden; background: var(--paper); }
+.explore-stage canvas { width: 100%; height: 100%; cursor: default; }
+.explore-stage canvas.hot { cursor: pointer; }
+.explore-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--graphite); font-size: 15px; padding: 24px; text-align: center; }
+.explore-intro { position: absolute; left: 32px; top: 28px; max-width: 420px; pointer-events: none; transition: opacity .35s var(--ease), transform .35s var(--ease); }
+.explore-intro h2 { font-size: 34px; font-weight: 640; font-stretch: 118%; line-height: 1.05; letter-spacing: -0.015em; margin: 0 0 10px; }
+.explore-intro p { font-size: 16px; color: var(--graphite); line-height: 1.5; }
+.explore-intro.gone { opacity: 0; transform: translateY(-6px); }
+.explore-hint { position: absolute; left: 28px; bottom: 22px; margin: 0; font-size: 14.5px; color: var(--graphite); background: rgba(251, 252, 251, .9); padding: 6px 12px; border-radius: 3px; pointer-events: none; }
+.tour-label { position: absolute; pointer-events: none; transform: translate(-50%, calc(-100% - 14px)); background: var(--ink); color: var(--sheet); font-size: 13.5px; font-weight: 550; padding: 4px 10px; border-radius: 3px; white-space: nowrap; }
+.tour-back { position: absolute; left: 28px; top: 24px; padding: 7px 14px; border: 1px solid var(--rule-strong); background: var(--sheet); border-radius: 4px; cursor: pointer; font-size: 14px; transition: border-color .15s var(--ease); }
+.tour-back:hover { border-color: var(--ink); }
+.tour-card { position: absolute; right: 24px; top: 24px; bottom: 24px; width: min(390px, calc(100% - 48px)); overflow: auto; background: var(--sheet); border: 1.5px solid var(--ink); border-radius: 4px; padding: 20px 22px; animation: cardin .3s var(--ease); }
+@keyframes cardin { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+.tour-card h3 { font-size: 24px; font-weight: 640; font-stretch: 112%; line-height: 1.12; margin: 0 0 10px; }
+.tour-card .frase { font-size: 16px; line-height: 1.55; }
+.tour-card h4 { font-size: 13.5px; font-weight: 600; color: var(--graphite); margin: 16px 0 4px; }
+.tour-card .dia { font-size: 15px; line-height: 1.5; }
+.tour-card .agora { background: var(--paper); border-left: 2px solid var(--ink); padding: 10px 12px; font-size: 14px; line-height: 1.5; }
+.tour-card .acts { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+.tour-card .acts button { text-align: left; padding: 9px 14px; border: 1px solid var(--rule-strong); background: var(--sheet); border-radius: 4px; cursor: pointer; font-size: 14.5px; transition: border-color .15s var(--ease), background .15s var(--ease); }
+.tour-card .acts button:hover { border-color: var(--ink); }
+.tour-card .acts button.primary { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+.tour-card .acts button.primary:hover { background: #24323f; }
+.tour-card .choose { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.tour-card .choose button { padding: 5px 10px; border: 1px solid var(--rule-strong); background: var(--sheet); border-radius: 3px; cursor: pointer; font-size: 13px; }
+.tour-card .choose button[aria-pressed=true] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+
+/* ---------- tela de lições ---------- */
+.licoes { padding: 28px 32px 48px; }
+.licoes-head { max-width: 70ch; margin-bottom: 18px; }
+.licoes-head h2 { font-size: 30px; font-weight: 640; font-stretch: 118%; margin: 0 0 6px; letter-spacing: -0.01em; }
+.licoes-head p { color: var(--graphite); font-size: 15px; }
+#lesson-list { columns: 2 380px; column-gap: 48px; }
+.lesson-group { break-inside: avoid; margin-bottom: 22px; }
+.lesson-group h3 { font-size: 15px; font-weight: 600; margin: 0 0 4px; padding-bottom: 6px; border-bottom: 1.5px solid var(--ink); }
 
 /* ---------- coluna de trabalho ---------- */
-.work { padding: 16px 20px 28px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.work { padding: 14px 20px 28px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .reader { padding: 16px 18px 28px; border-left: 1px solid var(--rule); background: var(--sheet); overflow: auto; }
 
 /* transporte */
@@ -129,8 +181,7 @@ details.about li { margin-bottom: 4px; }
 .tabs button { flex: 1; padding: 8px 6px; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; color: var(--graphite); font-size: 14.5px; margin-bottom: -1px; transition: color .15s var(--ease), border-color .15s var(--ease); }
 .tabs button:hover { color: var(--ink); }
 .tabs button[aria-selected=true] { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
-#lessons h3.lesson-group { font-size: 13px; font-weight: 600; color: var(--graphite); margin: 16px 0 6px; }
-#lessons h3.lesson-group:first-of-type { margin-top: 6px; }
+.lesson-items .lesson:first-child { border-top: 0; }
 .lesson { border-top: 1px solid var(--rule); padding: 9px 2px 10px; cursor: pointer; display: grid; grid-template-columns: 26px 1fr; gap: 0 6px; transition: background .15s var(--ease); }
 .lesson:hover { background: var(--wash); }
 .lesson .num { font-weight: 600; color: var(--rule-strong); font-size: 13px; padding-top: 1px; }
@@ -208,8 +259,11 @@ details.about li { margin-bottom: 4px; }
   .work { padding: 12px 14px 20px; }
 }
 @media (max-width: 700px) {
-  .views button { padding: 8px 10px 9px; font-size: 14px; }
-  .views button[aria-selected=true] { padding-bottom: 10.5px; }
+  .modes button { padding: 8px 10px 9px; font-size: 14px; }
+  .modes button[aria-selected=true] { padding-bottom: 10.5px; }
+  .views button { padding: 6px 9px; font-size: 13px; }
+  .explore-intro h2 { font-size: 26px; }
+  .tour-card { top: auto; height: 52%; right: 12px; left: 12px; width: auto; bottom: 12px; }
   .levels button span { display: none; }
   h1 { font-size: 22px; }
 }
