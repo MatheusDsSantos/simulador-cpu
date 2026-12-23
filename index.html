@@ -16,14 +16,43 @@
       <h1>Planta do computador</h1>
       <p class="lede" id="lede"></p>
     </div>
+    <nav class="modes" role="tablist" aria-label="Modo">
+      <button role="tab" id="mode-explorar" data-mode-tab="explorar" aria-selected="true" aria-controls="explore">Explorar em 3D</button>
+      <button role="tab" id="mode-tecnica" data-mode-tab="tecnica" aria-selected="false" aria-controls="work">Visualização técnica</button>
+      <button role="tab" id="mode-licoes" data-mode-tab="licoes" aria-selected="false" aria-controls="licoes">Lições</button>
+    </nav>
+  </header>
+
+  <!-- ===================== explorar em 3D ===================== -->
+  <section class="explore" id="explore" data-mode="explorar" role="tabpanel" aria-labelledby="mode-explorar">
+    <div class="explore-stage" id="explore-stage">
+      <canvas id="tour" aria-label="Um computador em 3D: monitor e gabinete sobre a mesa"></canvas>
+      <div class="explore-loading" id="explore-loading">Montando o computador…</div>
+      <div class="explore-intro" id="explore-intro">
+        <h2>Um computador, por dentro</h2>
+        <p>Clique no gabinete para abrir. Depois, clique em qualquer peça para saber o que ela faz.</p>
+      </div>
+      <div class="tour-label" id="tour-label" hidden></div>
+      <button class="tour-back" id="tour-back" hidden>Voltar</button>
+      <aside class="tour-card" id="tour-card" hidden aria-live="polite"></aside>
+    </div>
+  </section>
+
+  <!-- ===================== lições ===================== -->
+  <section class="licoes" id="licoes" data-mode="licoes" role="tabpanel" aria-labelledby="mode-licoes">
+    <div class="licoes-head">
+      <h2>Lições</h2>
+      <p>Roteiros curtos. Cada um prepara o simulador na visualização técnica, diz o que observar e mostra o número que confirma. Dá para sair e mexer livremente a qualquer momento.</p>
+    </div>
+    <div id="lesson-list"></div>
+  </section>
+
+  <main class="work" id="work" data-mode="tecnica" role="tabpanel" aria-labelledby="mode-tecnica">
     <nav class="views" role="tablist" aria-label="Pranchas">
       <button role="tab" id="view-pc" data-view-tab="pc" aria-selected="false" aria-controls="sheet-pc"><span class="n">1</span>PC inteiro</button>
       <button role="tab" id="view-cpu" data-view-tab="cpu" aria-selected="true" aria-controls="sheet-cpu"><span class="n">2</span>Processador e memória</button>
       <button role="tab" id="view-gpu" data-view-tab="gpu" aria-selected="false" aria-controls="sheet-gpu"><span class="n">3</span>Placa de vídeo</button>
     </nav>
-  </header>
-
-  <main class="work">
     <div class="transport">
       <button class="primary" id="play">Pausar</button>
       <button id="step1" data-view="cpu">1 ciclo</button>
@@ -245,13 +274,13 @@
     </section>
   </main>
 
-  <aside class="reader" aria-label="Aprender">
+  <aside class="reader" aria-label="Aprender" data-mode="tecnica">
     <div class="tabs" role="tablist">
-      <button role="tab" id="tab-lessons" aria-selected="true">Lições</button>
-      <button role="tab" id="tab-detail" aria-selected="false">Peça selecionada</button>
+      <button role="tab" id="tab-lessons" aria-selected="false" hidden>Lição</button>
+      <button role="tab" id="tab-detail" aria-selected="true">Peça selecionada</button>
     </div>
-    <div id="lessons"></div>
-    <div id="detail" class="detail" hidden><p class="empty">Clique em qualquer peça da prancha para ver o que ela faz, o que está acontecendo nela agora e o que experimentar.</p></div>
+    <div id="lessons" hidden></div>
+    <div id="detail" class="detail"><p class="empty">Clique em qualquer peça da prancha para ver o que ela faz, o que está acontecendo nela agora e o que experimentar.</p></div>
   </aside>
 </div>
 <script type="module" src="/src/main.ts"></script>

@@ -123,6 +123,8 @@ export interface TransportDeps {
   onStep(n: number): void;
   /** rótulo da velocidade na unidade da prancha visível; sem ele, ciclos por quadro */
   label?(v: number): string;
+  /** os atalhos de teclado só valem quando isto devolve true (na visualização técnica) */
+  keysEnabled?(): boolean;
 }
 
 /** Pausar/Continuar, 1 ciclo, 100 ciclos, Reiniciar, velocidade; atalhos espaço e ponto */
@@ -141,6 +143,7 @@ export function createTransport(deps: TransportDeps): Transport {
   $('reset').addEventListener('click', deps.onReset);
   document.addEventListener('keydown', e => {
     if ((e.target as HTMLElement).matches('input, select, textarea, button')) return;
+    if (deps.keysEnabled && !deps.keysEnabled()) return;
     if (e.key === ' ') { e.preventDefault(); setPlaying(!playing); }
     if (e.key === '.') { setPlaying(false); deps.onStep(1); }
   });

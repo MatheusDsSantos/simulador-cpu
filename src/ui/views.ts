@@ -13,6 +13,8 @@ const LEDE: Record<ViewId, string> = {
 export interface Views {
   readonly current: ViewId;
   set(v: ViewId): void;
+  /** reaplica a prancha atual (ao entrar na visualização técnica: o canvas estava escondido) */
+  refresh(): void;
 }
 
 export function createViews(onChange: (v: ViewId) => void, initial: ViewId = 'cpu'): Views {
@@ -31,8 +33,9 @@ export function createViews(onChange: (v: ViewId) => void, initial: ViewId = 'cp
       // data-hidden-by-level: o nível de detalhe também pode esconder; não reexibir o que ele escondeu
       el.classList.toggle('view-off', el.dataset.view !== v);
     });
+    // o letreiro só fala da prancha dentro da visualização técnica; os outros modos têm o seu
     const lede = document.getElementById('lede');
-    if (lede) lede.textContent = LEDE[v];
+    if (lede && document.body.classList.contains('mode-tecnica')) lede.textContent = LEDE[v];
     onChange(v);
   }
 
@@ -52,5 +55,6 @@ export function createViews(onChange: (v: ViewId) => void, initial: ViewId = 'cp
   return {
     get current() { return current; },
     set(v) { if (v !== current) apply(v); },
+    refresh() { apply(current); },
   };
 }

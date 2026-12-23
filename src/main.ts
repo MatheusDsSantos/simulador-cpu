@@ -14,6 +14,7 @@ import type { StorageId } from './sim/engine';
 import { createLearn } from './ui/learn';
 import { createCompare } from './ui/compare';
 import { createViews, type ViewId } from './ui/views';
+import { createModes, hasWebGL, type Mode } from './ui/modes';
 import type { InspectorKind } from './ui/inspector3d';
 
 const sim = new Simulator({});
@@ -59,9 +60,13 @@ function updatePower(): void {
 function showTripped(): void {
   tripped.hidden = !psu.desarmada;
   if (!psu.desarmada) return;
-  // a cobertura vai para a prancha visível: quem trocou a placa na prancha 3 vê ali o desligamento
-  const sheet = document.getElementById(`sheet-${views?.current ?? 'cpu'}`);
-  if (sheet && tripped.parentElement !== sheet) sheet.appendChild(tripped);
+  // a cobertura vai para o que está à vista: o palco 3D ou a prancha visível
+  // (quem trocou a placa na prancha 3 vê ali o desligamento); na tela de lições, nada
+  const mode = modes?.current ?? 'tecnica';
+  const host = mode === 'explorar' ? document.getElementById('explore-stage')
+    : mode === 'tecnica' ? document.getElementById(`sheet-${views?.current ?? 'cpu'}`) : null;
+  if (!host) { tripped.hidden = true; return; }
+  if (tripped.parentElement !== host) host.appendChild(tripped);
   (document.getElementById('tripped-why') as HTMLElement).textContent = psu.motivo + ' Diminua a carga (outra placa, menos núcleos ou clock) ou escolha uma fonte maior, e religue.';
   (document.getElementById('tripped-psu') as HTMLElement).textContent = `Trocar para uma fonte de ${fonteRecomendada(report)} W`;
 }
@@ -91,6 +96,7 @@ const transport = createTransport({
   onReset: () => { if (views.current === 'gpu') applyGpu({}); else apply({}); },
   onStep: n => { sim.run(n); compare.run(n); },
   label: v => views?.current === 'gpu' ? `${fmtMs(gpuMsPerSec(v))} ms por segundo` : speedFor(v) + ' ciclos/quadro',
+  keysEnabled: () => modes?.current === 'tecnica',
 });
 
 // nível de detalhe (BRIEF §10): cada nível liga as partes do modelo que mostra
@@ -125,6 +131,21 @@ var views = createViews((v: ViewId) => {
   transport.refreshLabel();
 });
 
+// modos do topo: Explorar em 3D é a porta de entrada; sem WebGL, abre na visualização técnica
+const LEDE: Record<Exclude<Mode, 'tecnica'>, string> = {
+  explorar: 'Um computador de verdade, por dentro. Clique no gabinete para abrir e em cada peça para saber o que ela faz.',
+  licoes: 'Roteiros curtos, um assunto por vez, com os números da simulação confirmando cada passo.',
+};
+const webgl = hasWebGL();
+// eslint-disable-next-line no-var
+var modes = createModes(m => {
+  const lede = document.getElementById('lede') as HTMLElement;
+  if (m === 'tecnica') views.refresh();
+  else lede.textContent = LEDE[m];
+  showTripped();
+}, webgl ? 'explorar' : 'tecnica');
+if (!webgl) (document.getElementById('explore-loading') as HTMLElement).textContent = 'Este navegador não desenha 3D (WebGL desligado). A visualização técnica e as lições funcionam normalmente.';
+
 const learn = createLearn(sim, {
   apply,
   setLevel,
@@ -136,6 +157,7 @@ const learn = createLearn(sim, {
   setView: v => views.set(v),
   applyGpu,
   setPsu,
+  setMode: m => modes.set(m),
 });
 
 // clique / hover na planta
@@ -176,21 +198,29 @@ function frame(ts: number): void {
   requestAnimationFrame(frame); // agendado antes: um erro num quadro não mata a animação
   const dt = lastTs ? Math.max(0, Math.min(0.1, (ts - lastTs) / 1000)) : 0; // nunca negativo (ver CLAUDE.md)
   lastTs = ts;
-  const running = transport.playing && !psu.desarmada;
+  // no 3D o computador está sempre ligado (o botão Pausar é da visualização técnica), e a placa de
+  // vídeo anda em tempo real; na prancha 3 ela anda na câmera lenta do controle de velocidade
+  const tecnica = modes.current === 'tecnica', explorar = modes.current === 'explorar';
+  const running = (explorar || transport.playing) && !psu.desarmada;
   if (running) {
     const n = transport.cyclesPerFrame(); sim.run(n); compare.run(n);
-    gpu.step(dt * gpuMsPerSec(transport.speedValue()));
+    gpu.step(dt * (explorar ? 1000 : gpuMsPerSec(transport.speedValue())));
   }
   gpuFloor.playing = running; pcFloor.playing = running;
-  if (views.current === 'cpu') floor.draw();
-  else if (views.current === 'gpu') gpuFloor.draw(ts);
-  else pcFloor.draw(ts);
+  if (tecnica) {
+    if (views.current === 'cpu') floor.draw();
+    else if (views.current === 'gpu') gpuFloor.draw(ts);
+    else pcFloor.draw(ts);
+  }
   if (ts - lastMetrics > 120) {
     updatePower();
-    if (views.current === 'gpu') renderGpuMetrics(gpu);
-    else if (views.current === 'pc') { renderPcMetrics(report); pcControls.sync(report); }
-    else renderMetrics(sim, floor.level === 1);
-    learn.tick(); compare.render(); lastMetrics = ts;
+    if (tecnica) {
+      if (views.current === 'gpu') renderGpuMetrics(gpu);
+      else if (views.current === 'pc') { renderPcMetrics(report); pcControls.sync(report); }
+      else renderMetrics(sim, floor.level === 1);
+      learn.tick(); compare.render();
+    }
+    lastMetrics = ts;
   }
 }
 renderMetrics(sim);

@@ -108,6 +108,8 @@ export interface LearnDeps {
   applyGpu(p: Partial<GpuConfig>): void;
   /** troca a capacidade da fonte */
   setPsu(watts: number): void;
+  /** troca o modo do topo: a lição acontece na visualização técnica; "outras lições" volta para a lista */
+  setMode(m: 'tecnica' | 'licoes'): void;
 }
 
 export function createLearn(sim: Simulator, deps: LearnDeps): LearnPanel {
@@ -117,6 +119,9 @@ export function createLearn(sim: Simulator, deps: LearnDeps): LearnPanel {
 
   // ---------- abas ----------
   function showTab(which: 'lessons' | 'detail'): void {
+    // a aba "Lição" só existe enquanto uma lição está aberta
+    $('tab-lessons').hidden = !lesson;
+    if (!lesson) which = 'detail';
     $('tab-lessons').setAttribute('aria-selected', String(which === 'lessons'));
     $('tab-detail').setAttribute('aria-selected', String(which === 'detail'));
     $('lessons').hidden = which !== 'lessons';
@@ -274,42 +279,50 @@ export function createLearn(sim: Simulator, deps: LearnDeps): LearnPanel {
   }
 
   // ---------- lições ----------
+  /** a tela "Lições": os grupos lado a lado, uma linha por lição */
+  function renderLessonList(): void {
+    const groups: HTMLElement[] = [];
+    let group = '', list: HTMLElement | null = null;
+    LESSONS.forEach((l, i) => {
+      if (l.grupo !== group || !list) {
+        group = l.grupo;
+        const sec = el('section', 'lesson-group');
+        list = el('div', 'lesson-items');
+        sec.append(el('h3', undefined, group), list);
+        groups.push(sec);
+      }
+      const card = el('div', 'lesson');
+      card.setAttribute('role', 'button'); card.tabIndex = 0;
+      const where = l.view === 'cpu' ? `Prancha 2, nível ${l.nivel}.` : l.view === 'gpu' ? 'Prancha 3.' : 'Prancha 1.';
+      card.append(el('span', 'num', String(i + 1)), el('span', 't', l.titulo), el('div', 'sub', `${l.resumo} ${where}`));
+      const go = () => startLesson(i);
+      card.addEventListener('click', go);
+      card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+      list.appendChild(card);
+    });
+    $('lesson-list').replaceChildren(...groups);
+  }
+
   function renderLessons(): void {
     const box = $('lessons');
-    if (!lesson) {
-      const hint = el('p', 'hint', 'Cada lição configura o simulador e diz o que observar. Você pode sair e mexer livremente a qualquer momento.');
-      hint.style.marginBottom = '10px';
-      const items: HTMLElement[] = [];
-      let group = '';
-      LESSONS.forEach((l, i) => {
-        if (l.grupo !== group) { group = l.grupo; items.push(el('h3', 'lesson-group', group)); }
-        const card = el('div', 'lesson');
-        card.setAttribute('role', 'button'); card.tabIndex = 0;
-        const where = l.view === 'cpu' ? `Nível ${l.nivel}.` : l.view === 'gpu' ? 'Prancha 3.' : 'Prancha 1.';
-        card.append(el('span', 'num', String(i + 1)), el('span', 't', l.titulo), el('div', 'sub', `${l.resumo} ${where}`));
-        const go = () => startLesson(i);
-        card.addEventListener('click', go);
-        card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
-        items.push(card);
-      });
-      box.replaceChildren(hint, ...items);
-      return;
-    }
+    if (!lesson) { box.replaceChildren(); showTab('detail'); return; }
     const s = lesson.passos[stepIdx];
     const steps = el('div', 'steps');
     const nav = el('div', 'nav');
     const prev = el('button', undefined, 'Anterior') as HTMLButtonElement; prev.disabled = stepIdx === 0;
     const next = el('button', undefined, 'Próximo passo') as HTMLButtonElement; next.disabled = stepIdx === lesson.passos.length - 1;
     const exit = el('button', undefined, 'Sair da lição');
+    const others = el('button', undefined, 'Outras lições');
     prev.addEventListener('click', () => gotoStep(stepIdx - 1));
     next.addEventListener('click', () => gotoStep(stepIdx + 1));
     exit.addEventListener('click', () => { lesson = null; renderLessons(); });
-    nav.append(prev, next, exit);
+    others.addEventListener('click', () => { lesson = null; renderLessons(); deps.setMode('licoes'); });
+    nav.append(prev, next, exit, others);
     steps.append(el('div', 'dots', `passo ${stepIdx + 1} de ${lesson.passos.length}`), el('div', 'text', s.texto), nav);
     box.replaceChildren(el('h3', undefined, lesson.titulo), steps);
   }
 
-  function startLesson(i: number): void { lesson = LESSONS[i]; gotoStep(0); }
+  function startLesson(i: number): void { lesson = LESSONS[i]; deps.setMode('tecnica'); gotoStep(0); }
 
   function gotoStep(i: number): void {
     if (!lesson) return;
@@ -334,6 +347,7 @@ export function createLearn(sim: Simulator, deps: LearnDeps): LearnPanel {
   }
 
   document.querySelectorAll<HTMLElement>('[data-detail]').forEach(b => b.addEventListener('click', () => select(b.dataset.detail as string)));
+  renderLessonList();
   renderLessons();
 
   function select(key: string): void { key = ALIAS[key] ?? key; selected = key; renderDetail(key); showTab('detail'); }
