@@ -159,10 +159,20 @@ sem monoespaçado. Cada prancha tem cotas (as medidas desenhadas como num
 projeto: banda, TFLOPS, watts) e um carimbo no canto. Sem gradientes,
 sombras ou animações decorativas: tudo o que se move carrega significado.
 
-### 5.1 As três pranchas
+### 5.1 Os três modos e as três pranchas
 
-A tela tem três abas, uma por prancha, e a mesma lateral de lições e
-peças:
+O topo tem três modos (dezembro de 2026, a pedido do dono: a planta é densa
+demais para a primeira impressão):
+
+- **Explorar em 3D**, a porta de entrada: monitor e gabinete sobre a mesa; o
+  gabinete se abre e cada peça tem um cartão curto (o que é, um exemplo do dia
+  a dia, o que ela faz agora na simulação). Sem números na cena. Ver
+  `docs/superpowers/specs/2026-12-23-explorar-3d-design.md`.
+- **Visualização técnica**, com as três pranchas abaixo e a lateral da peça
+  selecionada.
+- **Lições**, numa tela própria; a lição acontece na visualização técnica.
+
+As três pranchas da visualização técnica:
 
 1. **PC inteiro.** A placa-mãe vista de cima: soquete com mini núcleos
    acesos pelo motor da CPU, pentes de memória, M.2 com o NVMe, chipset,

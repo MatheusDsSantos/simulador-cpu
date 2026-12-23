@@ -1,16 +1,18 @@
 # Planta da CPU
 
-Um simulador visual, em português, que mostra o computador visto de cima, em três pranchas: o PC inteiro (placa-mãe, fonte, placa de vídeo e discos, com os cabos de energia), o processador e a memória (disco, RAM, cache L3 e, para cada núcleo, suas caches L2 e L1 e suas threads de hardware) e a placa de vídeo por dentro. Os dados são partículas que viajam pelos fios, e quanto mais longe fica o bloco, mais devagar a partícula anda. Você muda o hardware e a carga de trabalho e vê o efeito na hora; clica em qualquer peça e lê o que ela é, o que está acontecendo nela agora e o que vale experimentar.
+Um simulador visual, em português, que abre num computador em 3D sobre a mesa: clique no gabinete, ele se abre, e cada peça explica o que faz em poucas palavras. Para os números, a visualização técnica mostra o computador visto de cima, em três pranchas: o PC inteiro (placa-mãe, fonte, placa de vídeo e discos, com os cabos de energia), o processador e a memória (disco, RAM, cache L3 e, para cada núcleo, suas caches L2 e L1 e suas threads de hardware) e a placa de vídeo por dentro. Os dados são partículas que viajam pelos fios, e quanto mais longe fica o bloco, mais devagar a partícula anda. Você muda o hardware e a carga de trabalho e vê o efeito na hora; clica em qualquer peça e lê o que ela é, o que está acontecendo nela agora e o que vale experimentar.
 
 Não é um jogo. Não tem pontuação, fases nem orçamento. É um laboratório que ensina sozinho.
 
 ## O que dá para fazer
 
-**Três pranchas.** A do PC inteiro mostra a placa-mãe de cima, com a fonte alimentando cada peça por cabos que andam na proporção dos watts, a curva de eficiência da fonte e a proteção que desliga tudo quando você pede mais do que ela aguenta. A do processador é a planta clássica, com o disco escolhível entre SSD NVMe, SSD SATA e HD (com o braço buscando o setor). A da placa de vídeo desenha os SMs, a cache L2, um fio por bit do barramento de memória (192 bits são 6 chips de 32), os chips de VRAM e as lanes do PCIe, e calcula quadros por segundo, tokens por segundo ou lotes de treino a partir de quem limita: o cálculo, a memória ou o PCIe.
+**Explorar em 3D.** A porta de entrada, feita para mostrar a alguém. Uma mesa com monitor, teclado e o gabinete de lateral de vidro. Clique no gabinete: o vidro desliza e a câmera entra. Clique numa peça (placa-mãe, processador debaixo do cooler, RAM, placa de vídeo, fonte, SSD NVMe, SSD SATA, HD, ventoinhas, cabos ou o monitor) e um cartão diz o que ela é, um exemplo do dia a dia e o que ela está fazendo agora na simulação. Do cartão dá para trocar a placa de vídeo, a fonte, o clock, o disco e o que aparece no monitor, abrir a peça por dentro em 3D ou ir direto para a prancha técnica dela. A cena é viva, mas calma: as ventoinhas giram conforme os watts, um brilho corre nos cabos na velocidade da corrente e o monitor mostra o jogo no fps que a placa calcula (no máximo os 60 do monitor), a IA escrevendo no ritmo dos tokens ou a imagem renderizando amostra a amostra. Se a fonte não aguenta, tudo apaga e o monitor fica sem sinal.
+
+**Três pranchas, na visualização técnica.** A do PC inteiro mostra a placa-mãe de cima, com a fonte alimentando cada peça por cabos que andam na proporção dos watts, a curva de eficiência da fonte e a proteção que desliga tudo quando você pede mais do que ela aguenta. A do processador é a planta clássica, com o disco escolhível entre SSD NVMe, SSD SATA e HD (com o braço buscando o setor). A da placa de vídeo desenha os SMs, a cache L2, um fio por bit do barramento de memória (192 bits são 6 chips de 32), os chips de VRAM e as lanes do PCIe, e calcula quadros por segundo, tokens por segundo ou lotes de treino a partir de quem limita: o cálculo, a memória ou o PCIe.
 
 **Cinco níveis de detalhe.** Comece no 1, com só o núcleo e a RAM, e vá abrindo: as caches, vários núcleos e SMT, o pipeline de cinco estágios com registradores e cache de instruções, e o escalonador do sistema operacional com threads de software numa fila.
 
-**Dezesseis lições guiadas.** Cada uma abre a prancha certa, configura o simulador e diz o que observar, com números que a simulação confirma. As nove do processador ensinam por que ele passa a maior parte do tempo esperando, por que a ordem de acesso aos dados muda tudo, quando mais clock ajuda, quando mais núcleos ajudam, o que o SMT faz, o que acontece quando a RAM acaba, como uma instrução atravessa o pipeline, por que o código também precisa caber na cache, e como dezesseis threads rodam em quatro núcleos. As sete novas tratam de HD, SSD SATA e NVMe; CUDA cores e clock; o que significa "192 bits"; GDDR contra DDR; PCIe ×8 contra ×16; o que acontece quando a VRAM acaba; e se a fonte aguenta.
+**Dezesseis lições guiadas, numa tela própria.** Cada uma abre a prancha certa da visualização técnica, configura o simulador e diz o que observar, com números que a simulação confirma. As nove do processador ensinam por que ele passa a maior parte do tempo esperando, por que a ordem de acesso aos dados muda tudo, quando mais clock ajuda, quando mais núcleos ajudam, o que o SMT faz, o que acontece quando a RAM acaba, como uma instrução atravessa o pipeline, por que o código também precisa caber na cache, e como dezesseis threads rodam em quatro núcleos. As sete novas tratam de HD, SSD SATA e NVMe; CUDA cores e clock; o que significa "192 bits"; GDDR contra DDR; PCIe ×8 contra ×16; o que acontece quando a VRAM acaba; e se a fonte aguenta.
 
 **Painel por peça.** Clique num bloco da planta e receba o que é, o que está acontecendo nele neste instante, uma analogia, os números reais de um processador de verdade, o que experimentar e o erro comum que a peça desfaz.
 
@@ -75,7 +77,7 @@ Abra o endereço que aparecer no terminal, normalmente `http://localhost:5173`.
 ### Os outros comandos
 
 ```bash
-npm test         # 105 testes do motor de simulação
+npm test         # 115 testes (motores, navegação e textos do tour 3D)
 npm run build    # checa os tipos e gera o site estático em dist/
 npm run preview  # serve o dist/ já construído, para conferir antes de publicar
 ```
@@ -104,16 +106,18 @@ São escolhas de escopo, não defeitos, e a interface avisa sobre elas. A execu�
 src/sim/        os motores, em TypeScript puro, sem DOM e testáveis em Node:
                 processador (engine), discos (storage), placa de vídeo (gpu)
                 e energia (power)
-src/ui/         as três pranchas em Canvas, as partículas, os controles, as
-                métricas, o painel de aprendizado e a comparação
-src/ui/three/   os modelos 3D e o modal que os mostra
+src/ui/         os três modos (explorar, técnica, lições), as três pranchas em
+                Canvas, as partículas, os controles, as métricas, o painel de
+                aprendizado, a comparação e o desenho da tela do monitor
+src/ui/three/   a cena do tour (mesa, monitor, gabinete), os modelos 3D e o
+                modal dos inspetores
 src/content/    os textos didáticos das peças, das partes 3D e as lições
 prototipo/      o protótipo original, que continua rodando sozinho
 BRIEF.md        a especificação completa do projeto
 CLAUDE.md       o resumo operacional para quem for mexer no código
 ```
 
-O Three.js só é baixado quando alguém abre um inspetor 3D, então a página inicial continua leve.
+O Three.js chega por import dinâmico logo depois que a página abre (o palco mostra "montando o computador" enquanto isso), então a primeira tela continua leve. Sem WebGL, o simulador abre direto na visualização técnica.
 
 ## Licença
 
