@@ -1,18 +1,20 @@
 # Planta da CPU
 
-Um simulador visual, em português, que mostra o computador visto de cima: SSD, RAM, cache L3 e, para cada núcleo, suas caches L2 e L1 e suas threads de hardware. Os dados são partículas que viajam pelos fios, e quanto mais longe fica o bloco, mais devagar a partícula anda. Você muda o hardware e a carga de trabalho e vê o efeito na hora; clica em qualquer peça e lê o que ela é, o que está acontecendo nela agora e o que vale experimentar.
+Um simulador visual, em português, que mostra o computador visto de cima, em três pranchas: o PC inteiro (placa-mãe, fonte, placa de vídeo e discos, com os cabos de energia), o processador e a memória (disco, RAM, cache L3 e, para cada núcleo, suas caches L2 e L1 e suas threads de hardware) e a placa de vídeo por dentro. Os dados são partículas que viajam pelos fios, e quanto mais longe fica o bloco, mais devagar a partícula anda. Você muda o hardware e a carga de trabalho e vê o efeito na hora; clica em qualquer peça e lê o que ela é, o que está acontecendo nela agora e o que vale experimentar.
 
 Não é um jogo. Não tem pontuação, fases nem orçamento. É um laboratório que ensina sozinho.
 
 ## O que dá para fazer
 
+**Três pranchas.** A do PC inteiro mostra a placa-mãe de cima, com a fonte alimentando cada peça por cabos que andam na proporção dos watts, a curva de eficiência da fonte e a proteção que desliga tudo quando você pede mais do que ela aguenta. A do processador é a planta clássica, com o disco escolhível entre SSD NVMe, SSD SATA e HD (com o braço buscando o setor). A da placa de vídeo desenha os SMs, a cache L2, um fio por bit do barramento de memória (192 bits são 6 chips de 32), os chips de VRAM e as lanes do PCIe, e calcula quadros por segundo, tokens por segundo ou lotes de treino a partir de quem limita: o cálculo, a memória ou o PCIe.
+
 **Cinco níveis de detalhe.** Comece no 1, com só o núcleo e a RAM, e vá abrindo: as caches, vários núcleos e SMT, o pipeline de cinco estágios com registradores e cache de instruções, e o escalonador do sistema operacional com threads de software numa fila.
 
-**Nove lições guiadas.** Cada uma configura o simulador, fixa o nível e diz o que observar. Elas ensinam por que o processador passa a maior parte do tempo esperando, por que a ordem de acesso aos dados muda tudo, quando mais clock ajuda, quando mais núcleos ajudam, o que o SMT faz, o que acontece quando a RAM acaba, como uma instrução atravessa o pipeline, por que o código também precisa caber na cache, e como dezesseis threads rodam em quatro núcleos.
+**Dezesseis lições guiadas.** Cada uma abre a prancha certa, configura o simulador e diz o que observar, com números que a simulação confirma. As nove do processador ensinam por que ele passa a maior parte do tempo esperando, por que a ordem de acesso aos dados muda tudo, quando mais clock ajuda, quando mais núcleos ajudam, o que o SMT faz, o que acontece quando a RAM acaba, como uma instrução atravessa o pipeline, por que o código também precisa caber na cache, e como dezesseis threads rodam em quatro núcleos. As sete novas tratam de HD, SSD SATA e NVMe; CUDA cores e clock; o que significa "192 bits"; GDDR contra DDR; PCIe ×8 contra ×16; o que acontece quando a VRAM acaba; e se a fonte aguenta.
 
 **Painel por peça.** Clique num bloco da planta e receba o que é, o que está acontecendo nele neste instante, uma analogia, os números reais de um processador de verdade, o que experimentar e o erro comum que a peça desfaz.
 
-**Dois inspetores 3D.** O selo "3D" na RAM abre um pente de memória que gira, com os chips, os contatos dourados, as trilhas e suas serpentinas, o chip de identificação e o gerenciador de energia. O selo no núcleo abre o processador com a tampa translúcida, mostrando o die, os núcleos, a cache L3 com seu anel, o controlador de memória, o substrato e os contatos. Cada parte é clicável e explicada.
+**Cinco inspetores 3D.** O selo "3D" na RAM abre um pente de memória que gira, com os chips, os contatos dourados, as trilhas e suas serpentinas, o chip de identificação e o gerenciador de energia. O selo no núcleo abre o processador com a tampa translúcida, mostrando o die, os núcleos, a cache L3 com seu anel, o controlador de memória, o substrato e os contatos. A placa de vídeo aparece com o número de chips de VRAM da configuração atual, os contatos do PCIe só até a largura em uso e as ventoinhas girando com os watts. O disco aparece como HD (o braço salta a cada busca de verdade), SSD SATA ou NVMe, conforme a escolha. A fonte abre mostrando o caminho da energia da tomada até os cabos. Cada parte é clicável e explicada, com o texto ao vivo atualizado pela simulação.
 
 **Comparação lado a lado.** Congele o hardware atual, mude o que quiser e compare os dois com a mesma carga e a mesma semente.
 
@@ -73,7 +75,7 @@ Abra o endereço que aparecer no terminal, normalmente `http://localhost:5173`.
 ### Os outros comandos
 
 ```bash
-npm test         # 39 testes do motor de simulação
+npm test         # 105 testes do motor de simulação
 npm run build    # checa os tipos e gera o site estático em dist/
 npm run preview  # serve o dist/ já construído, para conferir antes de publicar
 ```
@@ -90,17 +92,22 @@ A simulação anda ciclo a ciclo. Cada núcleo tem uma ou duas threads de hardwa
 
 O detalhe que faz o simulador ensinar: as caches ficam dentro do chip e contam o tempo em ciclos, então aceleram junto com o clock. A RAM e o SSD ficam fora e contam em nanossegundos, então não aceleram. Subir o clock aproxima o núcleo das caches e afasta ele da memória. É por isso que gigahertz a mais rende pouco num programa preso na memória, e o simulador deixa isso visível em vez de só afirmar.
 
+A placa de vídeo tem um modelo à parte, que não anda ciclo a ciclo: o tempo de cada quadro é o maior entre calcular nos SMs, ler a VRAM e receber dados pelo PCIe (o modelo do telhado, ou roofline). O que não cabe na VRAM vira tráfego no PCIe. A energia segue P ∝ f·V² para o processador e a ocupação para a placa de vídeo; a fonte tem a curva de eficiência 80 Plus Gold e desliga se a carga contínua passar da capacidade ou o pico passar de 1,25 vez.
+
 ### Limitações conhecidas
 
-São escolhas de escopo, não defeitos, e a interface avisa sobre elas. A execução é em ordem e uma instrução por vez, sem sobreposição de falhas de cache; um núcleo real executa fora de ordem e mantém dezenas de falhas em voo. O pipeline tem cinco estágios, como nos livros, contra catorze a vinte de um núcleo atual. Só existe latência, não largura de banda, e não há coerência de cache entre núcleos. As capacidades, a latência do SSD e a fatia de tempo do escalonador estão em escala reduzida para a animação caber na tela; os números reais aparecem no painel de cada peça.
+São escolhas de escopo, não defeitos, e a interface avisa sobre elas. A execução é em ordem e uma instrução por vez, sem sobreposição de falhas de cache; um núcleo real executa fora de ordem e mantém dezenas de falhas em voo. O pipeline tem cinco estágios, como nos livros, contra catorze a vinte de um núcleo atual. No processador só existe latência, não largura de banda, e não há coerência de cache entre núcleos; banda existe na placa de vídeo. O modelo da placa de vídeo é de vazão, sem ordem de execução, sem a cache L2 afetando a banda e sem trocas de contexto. O HD só distingue a próxima página em sequência (sem busca) de qualquer outra (busca inteira). As capacidades, a latência do SSD e a fatia de tempo do escalonador estão em escala reduzida para a animação caber na tela; os números reais aparecem no painel de cada peça.
 
 ## Estrutura do código
 
 ```
-src/sim/        o motor, em TypeScript puro, sem DOM e testável em Node
-src/ui/         a planta em Canvas, as partículas, os controles, as métricas,
-                o painel de aprendizado, a comparação e os inspetores 3D
-src/content/    os textos didáticos das peças e as lições
+src/sim/        os motores, em TypeScript puro, sem DOM e testáveis em Node:
+                processador (engine), discos (storage), placa de vídeo (gpu)
+                e energia (power)
+src/ui/         as três pranchas em Canvas, as partículas, os controles, as
+                métricas, o painel de aprendizado e a comparação
+src/ui/three/   os modelos 3D e o modal que os mostra
+src/content/    os textos didáticos das peças, das partes 3D e as lições
 prototipo/      o protótipo original, que continua rodando sozinho
 BRIEF.md        a especificação completa do projeto
 CLAUDE.md       o resumo operacional para quem for mexer no código

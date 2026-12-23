@@ -4,6 +4,8 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 import { Simulator, LRU, LEVELS, type ConfigPatch, type Metrics } from './engine';
+import { STORAGE, type StorageId } from './storage';
+import { LESSONS, stepState } from '../content/lessons';
 
 const N = 60_000;
 const BASE: ConfigPatch = {
@@ -284,5 +286,76 @@ describe('escalonador do SO (§9.3)', () => {
     for (const t of s.tasks) expect(t.instr).toBeGreaterThan(0);
     const m = s.metrics();
     expect(m.utilization + m.waitFraction + m.idleFraction).toBeCloseTo(1, 9);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Armazenamento escolhível: SSD NVMe (padrão), SSD SATA, HD
+// ---------------------------------------------------------------------------
+describe('armazenamento (NVMe, SATA, HD)', () => {
+  const LONG = 600_000;
+  const withStorage = (id: StorageId, cfg: ConfigPatch): ConfigPatch => ({ ...cfg, storage: id, ssdNs: STORAGE[id].ssdNs });
+
+  it('NVMe é o padrão e mantém a latência de hoje', () => {
+    const s = new Simulator(BASE);
+    expect(s.config.storage).toBe('nvme');
+    expect(STORAGE.nvme.ssdNs).toBe(1000);
+    expect(s.latencyFor('SSD')).toBe(56 + 80 * 3 + 1000 * 3);
+  });
+  it('arquivos pequenos, 1 núcleo: NVMe > SATA > HD, e NVMe rende ≥ 3× o HD', () => {
+    const cfg: ConfigPatch = { workload: 'arquivos', ramLines: 1024 };
+    const nvme = metricsAfter(withStorage('nvme', cfg), LONG).instrPerUs;
+    const sata = metricsAfter(withStorage('sata', cfg), LONG).instrPerUs;
+    const hdd = metricsAfter(withStorage('hdd', cfg), LONG).instrPerUs;
+    expect(nvme).toBeGreaterThan(sata);
+    expect(sata).toBeGreaterThan(hdd);
+    expect(nvme).toBeGreaterThanOrEqual(3 * hdd);
+  });
+  it('carregar, 1 núcleo, HD: ≥ 80% das leituras do disco são sequenciais (sem busca)', () => {
+    const m = metricsAfter(withStorage('hdd', { workload: 'carregar', ramLines: 1024 }), LONG);
+    expect(m.totals.hits.SSD).toBeGreaterThan(10);
+    expect(m.totals.seeks / m.totals.hits.SSD).toBeLessThanOrEqual(0.2);
+  });
+  it('carregar, HD: com 2 núcleos as tarefas disputam a cabeça e há mais buscas por leitura', () => {
+    const one = metricsAfter(withStorage('hdd', { workload: 'carregar', ramLines: 1024, cores: 1 }), LONG);
+    const two = metricsAfter(withStorage('hdd', { workload: 'carregar', ramLines: 1024, cores: 2 }), LONG);
+    expect(two.totals.seeks / two.totals.hits.SSD).toBeGreaterThan(2 * (one.totals.seeks / one.totals.hits.SSD));
+  });
+  it('sem HD não há buscas', () => {
+    expect(metricsAfter(withStorage('sata', { workload: 'carregar', ramLines: 1024 }), LONG).totals.seeks).toBe(0);
+    expect(metricsAfter({ workload: 'carregar', ramLines: 1024 }).seeks).toBe(0);
+  });
+});
+
+/* ---------- lição "HD, SSD SATA e NVMe" (usa os totais: a janela recente cabe dentro de uma busca do HD) ---------- */
+describe('lição "HD, SSD SATA e NVMe"', () => {
+  const l = LESSONS.find(x => x.titulo === 'HD, SSD SATA e NVMe');
+  const run = (i: number) => {
+    if (!l) throw new Error('lição não existe');
+    const s = new Simulator(stepState(l, i).config); s.run(600_000);
+    const t = s.metrics().totals;
+    return { ipus: t.instr / (s.cycle / s.config.clockGHz / 1000), seeksPorLeitura: t.seeks / Math.max(1, t.hits.SSD) };
+  };
+  it('passo 2: com o SSD SATA, os arquivos pequenos rendem a metade ou menos do NVMe', () => {
+    expect(run(1).ipus).toBeLessThanOrEqual(0.6 * run(0).ipus);
+  });
+  it('passo 3: com o HD, quase param (menos de 5% do SATA) e toda leitura é uma busca', () => {
+    const h = run(2);
+    expect(h.ipus).toBeLessThan(0.05 * run(1).ipus);
+    expect(h.seeksPorLeitura).toBeGreaterThan(0.9);
+  });
+  it('passo 4: carregando um arquivo grande, o HD quase não faz busca (≤ 10% das leituras)', () => {
+    expect(run(3).seeksPorLeitura).toBeLessThanOrEqual(0.1);
+  });
+  it('passo 5: com dois núcleos, quase toda leitura do HD vira busca e o total cai abaixo de um núcleo', () => {
+    const one = run(3), two = run(4);
+    expect(two.seeksPorLeitura).toBeGreaterThan(0.7);
+    expect(two.ipus).toBeLessThan(one.ipus);
+  });
+  it('passo 6: com o NVMe, os mesmos dois núcleos rendem quase o dobro de um', () => {
+    const nv2 = run(5);
+    const l1 = new Simulator({ ...stepState(l!, 5).config, cores: 1 }); l1.run(600_000);
+    const t = l1.metrics().totals, one = t.instr / (l1.cycle / l1.config.clockGHz / 1000);
+    expect(nv2.ipus / one).toBeGreaterThan(1.8);
   });
 });
